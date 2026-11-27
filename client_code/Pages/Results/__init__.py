@@ -2,7 +2,7 @@ import anvil.server
 from anvil import *
 
 from ._anvil_designer import ResultsTemplate
-from ... import ff, router, state
+from ... import ff, lifetime, router, state
 
 TABS = ("summary", "answers", "dropoff", "unfinished")
 
@@ -207,6 +207,9 @@ class Results(ResultsTemplate):
         self._filter_changed()
 
     def _draw(self):
+        if self._tab == "dropoff" and not self._d["form"].get("demo") and not lifetime.gate("Drop-off analytics"):
+            self._tab = "summary"   # lifetime access (always open while the gate is off)
+            self._frame()
         self.clear_button.visible = self._filtered()
         self.summary_part.visible = self._tab == "summary"
         self.table_part.visible = self._tab in ("answers", "unfinished")

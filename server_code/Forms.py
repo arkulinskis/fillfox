@@ -15,6 +15,21 @@ import anvil.tables.query as q
 from . import common as C
 from . import DemoData
 from . import Logic as L
+from . import Lifetime
+
+PAID_BLOCKS = {"file": "File uploads", "payment": "Payment fields"}   # lifetime access ($34) while the gate is on
+
+
+def locked_blocks(f, blocks):
+    """The paid question types a live form uses while its owner has no lifetime access ([] while the gate is off)."""
+    used = sorted({PAID_BLOCKS[b["type"]] for b in blocks or [] if b.get("type") in PAID_BLOCKS})
+    return used if used and not Lifetime.unlocked(f["owner"]) else []
+
+
+def locked_fail(features):
+    r = C.fail("%s: %s" % (features[0], Lifetime.LOCKED_MESSAGE))
+    r.update(locked=True, feature=features[0])
+    return r
 
 STATUSES = ("draft", "live", "closed", "suspended")
 
@@ -144,6 +159,9 @@ def save_form(form_id, title, blocks, settings, rev=None):
         problems = L.safety_problems(title, cleaned, st)
         if problems:
             return C.fail("Live forms can't ask for %s. Remove it, or unpublish first." % problems[0]["what"])
+        locked = locked_blocks(f, cleaned)
+        if locked:
+            return locked_fail(locked)
     f.update(title=title, blocks=cleaned, settings=st, rev=(f["rev"] or 1) + 1, updated=C.now())
     return C.ok(rev=f["rev"], blocks=cleaned, settings=st, updated=C.iso(f["updated"]))
 
@@ -162,6 +180,9 @@ def set_status(form_id, status):
                           % (problems[0]["what"], problems[0]["where"]))
         if not [b for b in (f["blocks"] or []) if b["type"] in L.INPUTS]:
             return C.fail("Add at least one question before publishing.")
+        locked = locked_blocks(f, f["blocks"])
+        if locked:
+            return locked_fail(locked)
         me = C.require_user()
         live_today = len([x for x in app_tables.forms.search(owner=me, status="live")
                           if x["published"] and (C.now() - x["published"]).total_seconds() < 86400])

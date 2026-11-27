@@ -53,6 +53,11 @@ class Admin(AdminTemplate):
             self.forms_panel.items = d["forms"]
             self.forms_count.text = state.plural(d["total"], "form")
 
+    @handle("lifetime_button", "click")
+    def lifetime_button_click(self, **event_args):
+        from ...Dialogs.LifetimeSales import LifetimeSales
+        alert(LifetimeSales(), buttons=[], role="app-dialog", large=True)
+
     @handle("form_search_box", "pressed_enter")
     def form_search_box_pressed_enter(self, **event_args):
         self._forms(self.form_search_box.text)

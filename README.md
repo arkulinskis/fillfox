@@ -72,6 +72,20 @@ menu), and the Privacy & Terms page (footer link, `#legal`).
 - **Users:** search, make admin, disable an account.
 - **Demo data:** five example forms with ~190 made-up answers; remove or reload it.
 
+## Lifetime access ($34)
+
+Off until the App Secret `stripe_secret_key` is set: until then everything below is free and nothing shows a price.
+Setup: `APP_MAKER/money/lifetime/STRIPE_SETUP.md`. Shared code: `server_code/Lifetime.py`, `client_code/lifetime.py`,
+`Dialogs/LifetimeOffer`, `Dialogs/LifetimeSales`; this app's wording and caps: `server_code/lifetime_config.py`.
+
+- **Free:** unlimited forms and responses, results, answers, CSV, with a small "Made with Fillfox" badge.
+- **Lifetime ($34):** no badge (`Fill.public_view` sends `badge`), file upload questions with 5 GB of stored files
+  (`Fill.upload_file` checks the form owner's storage with `Lifetime.within_cap`; respondents only ever see a neutral
+  "can't take more files" message, never the offer), drop-off analytics (`Results.get_results` + the Results page),
+  payment fields. Publishing, or saving a live form, with file or payment questions needs the owner's lifetime access
+  (`Forms.locked_blocks`); the editor shows the offer through the `ff.py` bridge.
+- Buying: Profile -> Lifetime access (visible once the gate is on). Admin -> Overview -> Lifetime sales.
+
 ## Setting it up in Anvil (once)
 
 1. In the Anvil editor: **Create app → Clone from GitHub**, and paste `https://github.com/arkulinskis/fillfox`.

@@ -15,6 +15,7 @@ from anvil.tables import app_tables
 from . import common as C
 from . import Logic as L
 from . import Forms
+from . import Lifetime
 
 FILE_TYPES = {"pdf", "png", "jpg", "jpeg", "gif", "webp", "heic", "txt", "csv", "doc", "docx", "xls", "xlsx", "ppt",
               "pptx", "odt", "ods", "zip", "mp3", "m4a", "wav", "mp4", "mov", "svg", "md", "rtf", "json"}
@@ -38,7 +39,16 @@ def public_view(f):
         s.pop(k, None)
     endings = s.get("endings") or []
     return {"id": f.get_id(), "slug": f["slug"], "title": f["title"], "blocks": L.public_blocks(f["blocks"] or []),
-            "settings": s, "endings": endings, "demo": bool(f["is_demo"])}
+            "settings": s, "endings": endings, "demo": bool(f["is_demo"]),
+            "badge": f["is_demo"] or not Lifetime.gate_on() or not Lifetime.unlocked(f["owner"])}
+
+
+def owner_storage_mb(owner):
+    """Megabytes of uploaded files across every form this person owns (for the lifetime fair-use cap)."""
+    total = 0
+    for form in app_tables.forms.search(owner=owner):
+        total += sum(r["size"] or 0 for r in app_tables.files.search(form=form))
+    return total / 1048576.0
 
 
 @anvil.server.callable
@@ -115,6 +125,9 @@ def upload_file(media, slug, token, block_id):
         return C.fail("That file is empty.")
     if size > MAX_FILE:
         return C.fail("Files can be up to 10 MB. This one is %.1f MB." % (size / 1048576.0))
+    # lifetime fair use: the form OWNER's stored files (respondents never see the offer, only this neutral reply)
+    if not f["is_demo"] and Lifetime.gate_on() and not Lifetime.within_cap(f["owner"], "upload_mb", owner_storage_mb(f["owner"]) + size / 1048576.0):
+        return C.fail("This form can't take more files right now. Please let the form's owner know.")
     key = L.uid(28)
     app_tables.files.add_row(form=f, token=token, block_id=block_id, key=key, name=name, size=size, media=media,
                              created=C.now(), is_demo=False)

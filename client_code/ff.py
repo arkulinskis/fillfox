@@ -43,7 +43,10 @@ def _bridge(kind, payload_json):
     try:
         if kind == "call":
             call = anvil.server.call_s if p.get("quiet") else anvil.server.call
-            return json.dumps({"result": call(p["fn"], *(p.get("args") or []))})
+            res = call(p["fn"], *(p.get("args") or []))
+            if isinstance(res, dict) and res.get("locked"):   # owner-side paid feature (Forms.locked_fail): offer once
+                _offer_once(res.get("feature"))
+            return json.dumps({"result": res})
         if kind == "upload":
             # the browser File becomes Anvil Media (streamed, no JSON copy of the bytes)
             media = anvil.js.to_media(window.UI._file)
@@ -59,6 +62,18 @@ def _bridge(kind, payload_json):
             return json.dumps({"error": str(e) or "You don't have access to that.", "denied": True})
         print("bridge %s %s failed: %r" % (kind, p.get("fn", ""), e))
         return json.dumps({"error": "Something went wrong. Please try again.", "detail": repr(e)[:300]})
+
+
+_offered = set()
+
+
+def _offer_once(feature):
+    """Lifetime access offer for a paid question type the server refused (only ever for signed-in form owners)."""
+    if feature in _offered:
+        return
+    _offered.add(feature)
+    from . import lifetime
+    lifetime.offer(feature)
 
 
 def _toast(message, kind):

@@ -264,7 +264,7 @@
     var head = '<header class="ffr-head"><h1 tabindex="-1">' + esc(form.title || 'Untitled form') + '</h1>' + (s.description ? '<p class="desc">' + FF.richText(s.description) + '</p>' : '') +
       '<p class="meta">' + asked.length + ' QUESTION' + (asked.length === 1 ? '' : 'S') + ' · ~' + FF.minutes(blocks) + ' ' + esc(t.min.toUpperCase()) + '</p></header>';
     var foot = '<footer class="ffr-foot">' +
-      '<a class="brand" href="' + esc(location.origin + location.pathname) + '#landing" target="_blank" rel="noopener"><img src="_/theme/icon.svg" alt="">' + esc(t.made) + '</a>' +
+      (form.badge === false ? '' : '<a class="brand" href="' + esc(location.origin + location.pathname) + '#landing" target="_blank" rel="noopener"><img src="_/theme/icon.svg" alt="">' + esc(t.made) + '</a>') +
       '<span>' + esc(t.noPw) + '</span>' + (mode === 'live' ? '<button type="button" data-report>' + esc(t.report) + '</button>' : '') +
       (s.privacy_contact ? '<span>' + esc(t.privacy) + ': ' + esc(s.privacy_contact) + '</span>' : '') + '</footer>';
 

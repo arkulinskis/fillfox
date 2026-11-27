@@ -11,6 +11,7 @@ from . import common as C
 from . import Logic as L
 from . import Forms
 from . import Payments
+from . import Lifetime
 
 MAX_ROWS = 5000
 
@@ -64,6 +65,8 @@ def get_results(form_id):
         if b["type"] in ("hidden", "calc"):
             continue
         steps.append({"id": b["id"], "label": b["label"] or b["key"], "reached": len([x for x in reached if x >= i])})
+    if not f["is_demo"] and not Lifetime.unlocked(f["owner"]):
+        steps = []   # drop-off analytics are part of lifetime access (always shown while the gate is off)
     s = f["settings"] or {}
     paid = Payments.for_form(f)
     return {"form": Forms.editor_view(f, role), "role": role,
