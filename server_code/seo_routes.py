@@ -59,7 +59,7 @@ SEO = {
   ]
  ],
  "free": True,
- "site": "https://fillfox.anvil.app",
+ "site": "https://fillfox.arvioffice.com",
  "updated": "2026-11-16",
  "icon": "icon-512.png",
  "colors": {
