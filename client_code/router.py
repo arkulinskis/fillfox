@@ -13,7 +13,7 @@ from anvil.js import window
 from . import state
 
 PAGES = {
-    "landing": (None, "Welcome"),
+    "landing": (None, "A free form builder, like Tally or Typeform"),
     "auth": ("guest", "Sign in"),
     "forms": ("user", "Forms"),
     "templates": (None, "Templates"),
