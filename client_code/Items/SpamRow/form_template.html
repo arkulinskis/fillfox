@@ -1,0 +1,12 @@
+<div class="sp-row">
+  <div>
+    <anvil-component type="Label" name="why" prop:role='["sp-why"]' bind:text="self.item['why']"></anvil-component>
+    <anvil-component type="Label" name="text" prop:role='["sp-text"]' bind:text="self.item['text']"></anvil-component>
+    <anvil-component type="Label" name="when" prop:role='["fine-print"]' bind:text="self.item['when']"></anvil-component>
+  </div>
+  <div class="ui-row">
+    <anvil-component type="Button" name="keep_button" prop:text="Not spam" prop:role='["btn", "btn-sm", "ic-check"]'></anvil-component>
+    <anvil-component type="Button" name="open_button" prop:text="Read it" prop:role='["btn", "btn-sm", "btn-ghost", "ic-eye"]'></anvil-component>
+    <anvil-component type="Button" name="del_button" prop:text="Delete" prop:role='["btn", "btn-sm", "btn-danger", "ic-trash"]'></anvil-component>
+  </div>
+</div>

@@ -4,7 +4,7 @@ from anvil import *
 from ._anvil_designer import ResultsTemplate
 from ... import ff, router, state
 
-TABS = ("summary", "answers", "dropoff", "unfinished")
+TABS = ("summary", "answers", "dropoff", "compare", "unfinished", "spam")
 
 
 def _median(xs):
@@ -36,9 +36,9 @@ def _matches(value, key):
 
 
 class Results(ResultsTemplate):
-    """#results/<id>[/answers|dropoff|unfinished]: what people answered. Summary (a card per question: bars, NPS, quiz
-    scores, latest text answers), every answer (search, open one, delete, erase a person, CSV), the drop-off funnel and
-    unfinished answers. The numbers come from FF.results (ff-results.js, same maths as the JavaScript version); this page
+    """#results/<id>[/answers|dropoff|compare|unfinished|spam]: what people answered. Summary (a card per question: bars, NPS, quiz
+    scores, latest text answers), every answer (search, open one, delete, erase a person, CSV), drop-off (the form as a paper
+    path, cut where people leave), two groups compared (lifetime access), unfinished answers and the Spam folder. The numbers come from FF.results (ff-results.js, same maths as the JavaScript version); this page
     draws them with RepeatingPanels. Demo examples are read-only ("Use a copy")."""
 
     def __init__(self, args=(), **properties):
@@ -52,6 +52,7 @@ class Results(ResultsTemplate):
         self._dupes = False
         self._dupe_ids = []
         self.rows_panel.add_event_handler("x-open", self._open)
+        self.spam_panel.add_event_handler("x-spam", self._spam_do)
         self.load()
 
     def load(self):
@@ -94,8 +95,11 @@ class Results(ResultsTemplate):
         self.k_phone.text = "%d%%" % _pct(phones, len(rs))
         self.n_answers.text = str(len(rs))
         self.n_unfinished.text = str(d.get("partial_count") or 0)
+        self.n_spam.text = str(len(d.get("spam") or []))
+        self.tab_spam.visible = not ro
         for name, link in (("summary", self.tab_summary), ("answers", self.tab_answers),
-                           ("dropoff", self.tab_dropoff), ("unfinished", self.tab_unfinished)):
+                           ("dropoff", self.tab_dropoff), ("compare", self.tab_compare),
+                           ("unfinished", self.tab_unfinished), ("spam", self.tab_spam)):
             state.set_attr(link, "href", router.href("results", self._id, name))
             link.classes["on"] = name == self._tab
             state.set_attr(link, "aria-current", "page" if name == self._tab else None)
@@ -109,7 +113,7 @@ class Results(ResultsTemplate):
         self._dupe_ids = dup.get("ids") or []
         self._dupe_info = dup
         has = bool(d["responses"]) and (bool(self._qs) or bool(self._dupe_ids))
-        self.filter_bar.visible = has
+        self.filter_bar.visible = has and self._tab in ("summary", "answers", "unfinished")
         if not has:
             self._fq, self._fa, self._dupes = "", "", False
             return
@@ -211,10 +215,16 @@ class Results(ResultsTemplate):
         self.summary_part.visible = self._tab == "summary"
         self.table_part.visible = self._tab in ("answers", "unfinished")
         self.dropoff_part.visible = self._tab == "dropoff"
+        self.compare_part.visible = self._tab == "compare"
+        self.spam_part.visible = self._tab == "spam"
         if self._tab == "summary":
             self._summary()
         elif self._tab == "dropoff":
             self._dropoff()
+        elif self._tab == "compare":
+            self.compare_view.load(self._d, self._qs, self._d.get("example") or "")
+        elif self._tab == "spam":
+            self._spam()
         else:
             self._table()
 
@@ -264,10 +274,39 @@ class Results(ResultsTemplate):
     def _open(self, response_id, **event_args):
         from ...Dialogs.AnswerDetail import AnswerDetail
         det = ff.results_detail(self._d, response_id)
-        if det and alert(AnswerDetail(detail=det), buttons=[], large=True, role="app-dialog") == "delete":
+        what = alert(AnswerDetail(detail=det), buttons=[], large=True, role="app-dialog") if det else None
+        if what == "print":
+            ff.results_print(self._d, response_id)
+        elif what == "delete":
             if state.call("delete_response", self._id, response_id):
                 state.toast("Deleted")
                 self.load()
+        elif what in ("spam", "keep"):
+            self._mark(response_id, what == "spam")
+
+    # ---- the Spam folder
+    def _mark(self, response_id, spam):
+        if state.call("set_spam", self._id, response_id, spam):
+            state.toast("Moved to Spam. It no longer counts." if spam else "Back in your results.", "ok")
+            self.load()
+
+    def _spam(self):
+        rows = ff.results_spam(self._d)
+        self.spam_panel.items = rows
+        self.spam_panel.visible = bool(rows)
+        self.no_spam.visible = not rows
+        self.spam_note.text = ("Answers that look automatic wait here for %d days, then they are deleted. They don't count in your results, "
+                               "and no email or webhook was sent for them." % (self._d.get("spam_days") or 30))
+        self.spam_note.visible = bool(rows)
+
+    def _spam_do(self, what, response_id, **event_args):
+        if what == "open":
+            self._open(response_id)
+        elif what == "keep":
+            self._mark(response_id, False)
+        elif state.call("delete_response", self._id, response_id):
+            state.toast("Deleted")
+            self.load()
 
     @handle("delall_button", "click")
     def delall_button_click(self, **event_args):
@@ -302,6 +341,7 @@ class Results(ResultsTemplate):
         self.funnel_panel.items = fu["steps"] if started else []
         self.funnel_panel.visible = self.funnel_note.visible = started
         self.no_starts.visible = not started
+        self.path_view.show_form(self._d, can_edit=self._d["role"] != "viewer")
         self._coach()
 
     # ---- the finish-rate coach (tips from this form's own numbers; the editor links are for owners and editors)

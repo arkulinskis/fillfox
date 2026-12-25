@@ -8,6 +8,7 @@
    funnel(D)               -> {steps: [{k, label, n, w, pct, lost, worst}], callout: {title, text} | null}
    table(D, partial, q)    -> {cols: [label], rows: [{id, cells: [text]}], count, more}
    detail(D, responseId)   -> {title, sub, fields: [{label, kind, text, href, src, files: [{name, href}]}], can_delete}
+   print(D, responseId)    prints one answer (or saves it as a PDF); spam(D) -> [{id, why, text, when}]
    csv(D)                  downloads every answer as a CSV file
    dupes(D)                -> {ids, email, same}: possible duplicate answers (same email, or same answers within 10 min)
    filterable(D)           -> [{id, label, opts: [{id, label}]}]: questions the "Only people who..." filter offers
@@ -167,13 +168,13 @@
   }
 
   function detail(D, rid) {
-    var r = D.responses.concat(D.partial).filter(function (x) { return x.id === rid; })[0];
+    var r = D.responses.concat(D.partial, D.spam || []).filter(function (x) { return x.id === rid; })[0];
     if (!r) return null;
     var fileUrl = function (f) { return D.file_base + '?key=' + encodeURIComponent(f.key); };
     return {
       title: 'Answer from ' + UI.fmtDateTime(r.submitted || r.started),
       sub: (r.status === 'partial' ? 'Unfinished · got to question ' + (r.reached + 1) : 'Took ' + (r.seconds ? Math.max(1, Math.round(r.seconds / 60)) + ' min' : '?') + (r.device ? ' on a ' + r.device : '')) + (r.score != null ? ' · score ' + r.score : ''),
-      can_delete: D.role !== 'viewer',
+      can_delete: D.role !== 'viewer', ref: r.status === 'partial' ? '' : r.ref || '', status: r.status, why: (r.why || []).map(function (k) { return (D.spam_reasons || {})[k] || k; }),
       fields: D.form.blocks.filter(FF.isInput).map(function (b) {
         var v = r.answers[b.id], f = { label: b.label || b.key, kind: 'text', text: '', href: '', src: '', files: [] };
         if (FF.isEmpty(v)) { f.kind = 'empty'; f.text = '–'; }
@@ -187,6 +188,20 @@
         return f;
       })
     };
+  }
+
+  /* One answer on a clean page (the print window can save it as a PDF). */
+  function print(D, rid) {
+    var d = detail(D, rid); if (!d) return;
+    FF.printAnswer({ title: D.form.title || 'Answer', sub: d.title + (d.ref ? ' · Reference ' + d.ref : ''), accent: D.form.settings.accent, lang: D.form.settings.lang,
+      rows: d.fields.map(function (f) { return [f.label, f.files.length ? f.files.map(function (x) { return x.name; }).join('\n') : f.text, f.src]; }), foot: '' });
+  }
+  /* The Spam folder: [{id, why, text, when}] */
+  function spam(D) {
+    return (D.spam || []).map(function (r) {
+      var text = D.form.blocks.filter(FF.isInput).map(function (b) { return FF.isEmpty(r.answers[b.id]) ? '' : FF.display(b, r.answers[b.id]); }).filter(Boolean).join(' · ');
+      return { id: r.id, why: (r.why || []).map(function (k) { return D.spam_reasons[k] || k; }).join('. ') || 'Looks automatic', text: text.slice(0, 220) || 'No answers in it', when: UI.fmtDateTime(r.submitted || r.started) };
+    });
   }
 
   function csv(D) {
@@ -310,26 +325,46 @@
     });
     return out;
   }
-  function mountPublic(el, form, preview, embed, onReport) {
-    var p = hashParams(), tok = token(form.slug);
-    delete p.preview; delete p.embed;
+  function mountPublic(el, form, preview, embed, onReport, ticket) {
+    var p = hashParams(), tok = token(form.slug), dead = false, ctl = null, asked = p.resume, saved = /^([a-z0-9]{24})\.([\w\-]{20,24})$/.exec(p.resume || '');
+    delete p.preview; delete p.embed; delete p.resume;
     if (embed) document.documentElement.style.background = 'transparent';
     document.title = form.title + ' · Fillfox';
-    return FF.render(el, form, {
-      mode: preview ? 'preview' : 'live', embed: embed, params: p, token: preview ? 'preview' : tok,
-      onPayOpen: function () { if (!preview) UI.apiQuiet('fill_progress', form.slug, tok, 0, null).catch(function () {}); },
-      onProgress: function (reached, answers) { UI.apiQuiet('fill_progress', form.slug, tok, reached, answers).catch(function () {}); },
-      upload: preview ? null : function (file, bid) { return UI.upload('upload_file', file, form.slug, tok, bid); },
-      onSubmit: preview ? null : function (answers, meta) {
-        return UI.apiQuiet('submit_response', form.slug, tok, answers, meta).then(function (r) { token(form.slug, true); return r; });
-      },
-      onRestart: function () { tok = token(form.slug, true); location.reload(); },
-      onReport: function () { onReport(); }
-    });
+    var proof = null;
+    function prove() { proof = ticket && !preview ? FF.proof(ticket, tok) : Promise.resolve(null); }
+    function show(draft, gone) {
+      if (dead) return;
+      if (draft && /^[a-z0-9]{12,40}$/.test(draft.token || '')) { tok = draft.token; try { localStorage.setItem('fillfox.tok.' + form.slug, tok); } catch (e) {} }
+      prove();
+      ctl = FF.render(el, form, {
+        mode: preview ? 'preview' : 'live', embed: embed, params: p, token: preview ? 'preview' : tok, draft: draft, draftGone: gone,
+        onPayOpen: function () { if (!preview) UI.apiQuiet('fill_progress', form.slug, tok, 0, null).catch(function () {}); },
+        onProgress: function (reached, answers) { UI.apiQuiet('fill_progress', form.slug, tok, reached, answers).catch(function () {}); },
+        upload: preview ? null : function (file, bid) { return UI.upload('upload_file', file, form.slug, tok, bid); },
+        onLater: preview ? null : function (d, old) {
+          var box;
+          return FF.later.lock({ answers: d.answers, anchor: d.anchor, token: tok }).then(function (b) { box = b; return UI.apiQuiet('save_draft', form.slug, b.blob, old); })
+            .then(function (r) { return { code: r.code, days: r.days, url: FF.formUrl(form.slug, 'resume=' + r.code + '.' + box.key) }; });
+        },
+        onSubmit: preview ? null : function (answers, meta) {
+          return proof.then(function (n) { meta.proof = n; return UI.apiQuiet('submit_response', form.slug, tok, answers, meta); })
+            .then(function (r) { token(form.slug, true); return r; });
+        },
+        onRestart: function () { tok = token(form.slug, true); location.reload(); },
+        onReport: function () { onReport(); }
+      });
+    }
+    if (saved && !preview && FF.later.can()) {
+      // the key leaves the address bar as soon as it has been used
+      history.replaceState(null, '', location.href.replace(/([?&])resume=[^&]*&?/, '$1').replace(/[?&]$/, ''));
+      UI.apiQuiet('get_draft', form.slug, saved[1]).then(function (r) { return FF.later.open(r.blob, saved[2]); })
+        .then(function (d) { d.code = saved[1]; show(d, false); }, function (e) { console.warn('saved form: ' + (e && e.message)); show(null, true); });
+    } else show(null, !preview && !!asked);
+    return { destroy: function () { dead = true; if (ctl) ctl.destroy(); }, answers: function () { return ctl ? ctl.answers() : {}; } };
   }
   /* (preview / embed flags from the address: #f/<slug>?preview=1&embed=1) */
   function flags() { var p = hashParams(); return { preview: p.preview === '1', embed: p.embed === '1' }; }
 
-  FF.results = { summary: summary, funnel: funnel, table: table, detail: detail, csv: csv, dupes: dupes, filterable: filterable, coach: coach };
+  FF.results = { summary: summary, funnel: funnel, table: table, detail: detail, csv: csv, dupes: dupes, filterable: filterable, coach: coach, print: print, spam: spam };
   FF.publicForm = { mount: mountPublic, flags: flags };
 })();

@@ -48,6 +48,10 @@ def _bridge(kind, payload_json):
             # the browser File becomes Anvil Media (streamed, no JSON copy of the bytes)
             media = anvil.js.to_media(window.UI._file)
             return json.dumps({"result": anvil.server.call(p["fn"], media, *(p.get("args") or []))})
+        if kind == "offer":   # a paid switch in the editor: what lifetime access gives, and its price
+            from . import lifetime
+            lifetime.offer(p.get("feature"))
+            return json.dumps({"result": True})
         return json.dumps({"error": "Unknown request: %s" % kind})
     except Exception as e:
         kind_of = type(e).__name__  # (the validator's stubs miss some of anvil.server's exception classes)
@@ -162,6 +166,10 @@ def results_csv(d):
     window.FF.results.csv(js(d))
 
 
+def results_spam(d):
+    return py(window.FF.results.spam(js(d)))
+
+
 def results_dupes(d):
     return py(window.FF.results.dupes(js(d)))
 
@@ -172,6 +180,11 @@ def results_filterable(d):
 
 def results_coach(d):
     return py(window.FF.results.coach(js(d)))
+
+
+def results_print(d, response_id):
+    """One answer on a clean page in the print window ("Save as PDF" is in there too)."""
+    window.FF.results.print(js(d), response_id)
 
 
 def tr(lang):

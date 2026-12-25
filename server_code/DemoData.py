@@ -64,7 +64,10 @@ MEETUP = {
     "title": "Montréal Maker Meetup: RSVP", "owner": 1,
     "settings": {"description": "Free evening meetups at the Mile End library annex. Snacks provided, projects encouraged.",
                  "layout": "classic", "accent": "#1f5eff", "font": "plex", "cover": "grid", "save_partial": True,
-                 "endings": [{"id": "end", "title": "You're on the list", "text": "See you on {night}. Doors open at 18:30."}]},
+                 "receipt": True,
+                 "endings": [{"id": "show", "title": "Bring it on, {name}!", "text": "We'll keep a table for your project on {night}. Setup starts at 18:00.",
+                              "look": "party", "logic": {"match": "all", "rules": [{"q": "mmshow", "op": "eq", "v": "yes"}]}},
+                             {"id": "end", "title": "You're on the list", "text": "See you on {night}. Doors open at 18:30."}]},
     "blocks": [
         q("mmhead", "heading", "About you", props={"size": "h2"}),
         q("mmname", "short", "Full name", required=True, key="name"),
@@ -124,7 +127,7 @@ BUGS = {
 QUOTE = {
     "title": "Workshop quote: team kombucha class", "owner": 1,
     "settings": {"description": "Pick your options and see the price straight away. We'll confirm by email.",
-                 "layout": "classic", "accent": "#11804a", "font": "serif", "cover": "band",
+                 "layout": "classic", "accent": "#11804a", "font": "serif", "cover": "band", "receipt": True,
                  "endings": [{"id": "end", "title": "Your quote: ${total}", "text": "We'll email {email} within a day to book a date."}]},
     "blocks": [
         q("kqppl", "number", "How many people?", required=True, key="people", props={"min": 4, "max": 40}),
@@ -156,6 +159,9 @@ BUG_SUMMARY = ["Reminders fire twice", "Can't share a list", "Dark mode text unr
 BUG_STEPS = ["Opened the app, set a reminder for 9:00, got two notifications.",
              "Tapped Share, picked a friend, nothing happened.",
              "Switched to dark mode and the task titles turned black on black."]
+
+
+TIMES = {"long": 38, "short": 9, "email": 14, "multi": 11, "ranking": 18, "file": 25}   # seconds a question takes in the examples
 
 
 def _answers(blocks, rnd, i):
@@ -199,6 +205,8 @@ def _answers(blocks, rnd, i):
             a[bid] = True
         elif t == "date":
             a[bid] = (dt.date.today() + dt.timedelta(days=rnd.randint(14, 60))).isoformat()
+    if a.get("cafnps") is not None and "o4" in (a.get("cafwhat") or []):   # lunch guests are a little less happy (Compare finds it)
+        a["cafnps"] = max(3, a["cafnps"] - 3)
     clean, _ = L.check_answers(blocks, a)   # drops answers to questions the logic hides
     return clean
 
@@ -234,7 +242,8 @@ def build_form(spec, owner, rnd, is_demo=True, slug=None):
         sub = start + dt.timedelta(seconds=secs)
         last = sub if last is None or sub > last else last
         rows.append(dict(form=f, token=L.uid(20), status="complete", answers=ans, score=got if settings["quiz"] else None,
-                         reached=len(inputs), meta={"seconds": secs, "device": rnd.choice(["phone", "phone", "desktop", "tablet"])},
+                         reached=len(inputs), meta={"seconds": secs, "device": rnd.choice(["phone", "phone", "desktop", "tablet"]),
+                               "times": {b["id"]: round(TIMES.get(b["type"], 6) * (0.6 + rnd.random()), 1) for b in inputs if b["id"] in ans}},
                          started=start, submitted=sub, is_demo=is_demo))
     for i in range(spec["partial"]):
         reached = int(rnd.random() ** 1.6 * (len(inputs) - 1))

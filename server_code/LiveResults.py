@@ -83,8 +83,8 @@ def card(b, vals, num, w):
         for bar in c["bars"]:
             bar["cls"] = ""
     elif t == "scale":
-        lo = 0 if props.get("min") is None else int(props.get("min"))
-        hi = 10 if props.get("max") is None else int(props.get("max"))
+        lo = int(props.get("min") or 0)
+        hi = int(props.get("max") or 10)
         nums = [v for v in vals if isinstance(v, (int, float))]
         counts = [(s, len([v for v in nums if v == s])) for s in range(lo, hi + 1)]
         hm = max([x for _, x in counts] + [1])

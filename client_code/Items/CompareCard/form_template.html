@@ -1,0 +1,8 @@
+<section class="cm-card">
+  <div class="cm-card-h">
+    <anvil-component type="Label" name="title" prop:role='["cm-title"]' bind:text="self.item['title']"></anvil-component>
+    <span class="cm-sure" anvil:dom-node="sure"></span>
+  </div>
+  <anvil-component type="Label" name="say" prop:role='["cm-say"]' bind:text="self.item['say']"></anvil-component>
+  <anvil-component type="RepeatingPanel" name="rows_panel" prop:item_template="Fillfox.Items.CompareRow" prop:role='["cm-rows"]'></anvil-component>
+</section>

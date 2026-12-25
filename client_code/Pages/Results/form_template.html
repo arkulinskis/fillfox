@@ -37,7 +37,9 @@
           <a anvil:name="tab_summary" href="#forms"><i class="ic ic-chart"></i>Summary</a>
           <a anvil:name="tab_answers" href="#forms"><i class="ic ic-inbox"></i>Answers <anvil-component type="Label" name="n_answers" prop:role='["tab-count"]'></anvil-component></a>
           <a anvil:name="tab_dropoff" href="#forms"><i class="ic ic-funnel"></i>Drop-off</a>
+          <a anvil:name="tab_compare" href="#forms"><i class="ic ic-users"></i>Compare</a>
           <a anvil:name="tab_unfinished" href="#forms"><i class="ic ic-clock"></i>Unfinished <anvil-component type="Label" name="n_unfinished" prop:role='["tab-count"]'></anvil-component></a>
+          <a anvil:name="tab_spam" href="#forms"><i class="ic ic-shield"></i>Spam <anvil-component type="Label" name="n_spam" prop:role='["tab-count"]'></anvil-component></a>
         </nav>
         <div class="rs-filter" anvil:name="filter_bar" role="group" aria-label="Filter the answers">
           <span class="rs-filter-lab"><i class="ic ic-filter"></i>Only people who</span>
@@ -85,18 +87,31 @@
         </div>
 
         <div anvil:name="dropoff_part">
-          <div class="rs-coach" anvil:name="coach_box">
-            <h2 class="rs-coach-h"><i class="ic ic-bulb"></i>How to get more people to finish</h2>
-            <anvil-component type="Label" name="coach_note" prop:role='["fine-print"]'></anvil-component>
-            <anvil-component type="RepeatingPanel" name="coach_panel" prop:item_template="Fillfox.Items.CoachTip" prop:role='["rs-coach-list"]'></anvil-component>
-          </div>
-          <div class="rs-callout" anvil:name="callout">
-            <anvil-component type="Label" name="callout_title" prop:role='["strong"]'></anvil-component>
-            <anvil-component type="Label" name="callout_text"></anvil-component>
-          </div>
-          <anvil-component type="RepeatingPanel" name="funnel_panel" prop:item_template="Fillfox.Items.FunnelStep" prop:role='["rs-funnel"]'></anvil-component>
+          <anvil-component type="Fillfox.Components.PathView" name="path_view"></anvil-component>
+          <div class="rs-lower">
+            <div>
+              <div anvil:name="callout" class="rs-worst">
+                <anvil-component type="Label" name="callout_title" prop:role='["rs-h"]'></anvil-component>
+                <anvil-component type="Label" name="callout_text"></anvil-component>
+              </div>
+              <anvil-component type="RepeatingPanel" name="funnel_panel" prop:item_template="Fillfox.Items.FunnelStep" prop:role='["rs-funnel"]'></anvil-component>
           <p class="muted small rs-funnel-note" anvil:name="funnel_note">Percentages are of everyone who opened the form. Counted per visit, without cookies or tracking scripts: the form only remembers how far a visit got.</p>
+            </div>
+            <div class="rs-coach" anvil:name="coach_box">
+              <h2 class="rs-coach-h"><i class="ic ic-bulb"></i>How to get more people to finish</h2>
+              <anvil-component type="Label" name="coach_note" prop:role='["fine-print"]'></anvil-component>
+              <anvil-component type="RepeatingPanel" name="coach_panel" prop:item_template="Fillfox.Items.CoachTip" prop:role='["rs-coach-list"]'></anvil-component>
+            </div>
+          </div>
           <div class="ui-empty" anvil:name="no_starts"><i class="ic ic-funnel"></i><h2>Nobody has started yet</h2><p>Once people open the form, you'll see where they stop.</p></div>
+        </div>
+
+        <div anvil:name="compare_part"><anvil-component type="Fillfox.Components.CompareView" name="compare_view"></anvil-component></div>
+
+        <div anvil:name="spam_part">
+          <anvil-component type="Label" name="spam_note" prop:role='["fine-print"]'></anvil-component>
+          <anvil-component type="RepeatingPanel" name="spam_panel" prop:item_template="Fillfox.Items.SpamRow" prop:role='["sp-rows"]'></anvil-component>
+          <div class="ui-empty" anvil:name="no_spam"><i class="ic ic-shield"></i><h2>No spam</h2><p>Answers that look automatic land here with the reason, so a real one is never lost.</p></div>
         </div>
       </div>
     </div>

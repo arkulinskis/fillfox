@@ -219,18 +219,20 @@
   };
 
   /* ------------------------------------------------------------------ answers as text, piping */
-  FF.display = function (b, v) {
+  /* words = a form language's FF.T entry, for what respondents see (English for owners) */
+  FF.tzOffset = function () { return new Date().getTimezoneOffset(); };   // minutes, for the server's weekdays
+  FF.display = function (b, v, words) {
     if (!b || FF.isEmpty(v)) return '';
     var t = b.type;
     if (t === 'choice' || t === 'dropdown') return String(optLabel(b, v));
     if (t === 'multi' || t === 'ranking') return v.map(function (x) { return optLabel(b, x); }).join(', ');
-    if (t === 'yesno') return v === 'yes' ? 'Yes' : 'No';
+    if (t === 'yesno') return v === 'yes' ? (words ? words.yes : 'Yes') : (words ? words.no : 'No');
     if (t === 'signature') return v.kind === 'type' ? 'Signed: ' + v.name : 'Signed (drawing)';
     if (t === 'file') return v.map(function (x) { return x.name || 'file'; }).join(', ');
-    if (t === 'consent') return 'Yes';
+    if (t === 'consent') return words ? words.yes : 'Yes';
     if (t === 'rating') return v + ' / ' + (b.props.max || 5);
     if (t === 'calc') return (b.props.prefix || '') + FF.fmtNum(v, b.props.decimals);
-    if (t === 'payment') return v.confirmed ? 'Paid (confirmed by the person)' : '';
+    if (t === 'payment') return v.confirmed ? (words ? words.paid : 'Paid (confirmed by the person)') : '';
     return String(v);
   };
   /* Payments: Stripe-hosted links only. One link, or one per option of an earlier choice question. */
@@ -245,13 +247,13 @@
     return n.toLocaleString(undefined, { maximumFractionDigits: decimals == null ? 2 : decimals, minimumFractionDigits: 0 });
   };
   /* {key} -> the answer, {score} -> quiz score. Returns plain text (escape it before inserting). */
-  FF.pipe = function (text, blocks, answers, extra) {
+  FF.pipe = function (text, blocks, answers, extra, words) {
     var keys = FF.keyed(blocks || []);
     return String(text || '').replace(/\{([a-z0-9_]+)\}/g, function (all, k) {
       if (extra && k in extra) return extra[k];
       var b = keys[k];
       if (!b) return all;
-      var s = FF.display(b, answers[b.id]);
+      var s = FF.display(b, answers[b.id], words);
       return s || '___';
     });
   };

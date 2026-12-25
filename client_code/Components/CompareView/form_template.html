@@ -1,0 +1,37 @@
+---
+custom_component: true
+toolbox_item:
+  title: CompareView
+  group: Fillfox
+help_text: |
+  Two groups of answers side by side: load(data, questions, example_id).
+---
+<div class="cm">
+  <div class="cm-locked" anvil:name="locked_box">
+    <div>
+      <h2>Compare two groups, side by side</h2>
+      <p>Did people who came last year answer differently from newcomers? Pick any two groups and see every question next to each other, with a plain word on whether the difference is real or could be luck. Also here: finish rate week by week, the days people answer, and how long each question takes.</p>
+      <div class="ui-row">
+        <anvil-component type="Button" name="offer_button" prop:text="See lifetime access" prop:role='["btn", "btn-primary", "btn-lg"]'></anvil-component>
+        <a class="ui-btn lg" href="#forms" anvil:name="example_link"><i class="ic ic-eye"></i>Try it on an example</a>
+      </div>
+      <p class="muted small">Answers, charts, the drop-off path and downloads stay free.</p>
+    </div>
+  </div>
+  <div class="ui-empty" anvil:name="none_box"><i class="ic ic-users"></i><h2>Nothing to compare yet</h2><p>This works best from about 20 answers, with at least one choice, yes/no or rating question.</p></div>
+  <div anvil:name="body">
+    <div class="cm-pick">
+      <label class="cm-g a"><span>Group A</span><anvil-component type="DropDown" name="a_drop"></anvil-component><anvil-component type="Label" name="a_info" prop:role='["fine-print"]'></anvil-component></label>
+      <span class="cm-vs" aria-hidden="true">against</span>
+      <label class="cm-g b"><span>Group B</span><anvil-component type="DropDown" name="b_drop"></anvil-component><anvil-component type="Label" name="b_info" prop:role='["fine-print"]'></anvil-component></label>
+    </div>
+    <anvil-component type="Label" name="verdict" prop:role='["cm-verdict"]'></anvil-component>
+    <anvil-component type="RepeatingPanel" name="cards_panel" prop:item_template="Fillfox.Items.CompareCard" prop:role='["cm-cards"]'></anvil-component>
+    <p class="muted small cm-note">“Real” means a gap this big would show up by chance less than 1 time in 100; “probably real” less than 5 in 100. Groups under 5 people are never called different.</p>
+    <div class="cm-rhythm">
+      <section><h2>Week by week</h2><p class="muted">Answers sent, out of everyone who started that week.</p><anvil-component type="RepeatingPanel" name="weeks_panel" prop:item_template="Fillfox.Items.Bar" prop:role='["rs-bars"]'></anvil-component></section>
+      <section><h2>Days people answer</h2><p class="muted">All answers so far, by weekday.</p><anvil-component type="RepeatingPanel" name="days_panel" prop:item_template="Fillfox.Items.HistCol" prop:role='["rs-hist"]'></anvil-component></section>
+      <section anvil:name="times_box"><h2>Where the time goes</h2><p class="muted">Middle time spent on each question, slowest first.</p><anvil-component type="RepeatingPanel" name="times_panel" prop:item_template="Fillfox.Items.Bar" prop:role='["rs-bars"]'></anvil-component></section>
+    </div>
+  </div>
+</div>

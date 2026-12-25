@@ -670,14 +670,18 @@ native_deps:
     <!-- Prepsto feedback panel: every "Submit feedback" link and button opens it (it is the only feedback channel). No floating button, no cookies, nothing loads until it is opened. Codes: APP_MAKER/prepsto-links.json -->
     <script src="https://prepsto.com/_/theme/widget.js" data-prepsto="mkr8ttv" data-button="false" data-label="Submit feedback" async></script>
     <link rel="stylesheet" href="_/theme/icons.css?v=4df431b068">
-    <link rel="stylesheet" href="_/theme/app.css?v=429b0f3bb5">
+    <link rel="stylesheet" href="_/theme/nd.css?v=5bbedab50d">
+    <link rel="stylesheet" href="_/theme/app.css?v=8c87629d34">
     <script src="_/theme/app-kit.js?v=0714579c0f"></script>
     <!-- Fillfox engines (JavaScript, reached from client_code/ff.py): helpers, form model + templates, renderer, results maths, editor -->
     <script src="_/theme/ff-ui.js?v=8146e441da"></script>
-    <script src="_/theme/ff.js?v=5f9f1faaf2"></script>
-    <script src="_/theme/ffr.js?v=8eab6d65ac"></script>
-    <script src="_/theme/ff-results.js?v=d7c793d244"></script>
-    <script src="_/theme/ff-editor.js?v=6a0ec811a3"></script>
+    <script src="_/theme/ff.js?v=1236133251"></script>
+    <script src="_/theme/ffr.js?v=79b00796a8"></script>
+    <script src="_/theme/ff-results.js?v=c5a701e4a3"></script>
+    <script src="_/theme/ff-fill.js?v=f0edba59d8"></script>
+    <script defer src="_/theme/ff-path.js?v=5e44924343"></script>
+    <script defer src="_/theme/nd-stage.js?v=001b9dac4b"></script>
+    <script src="_/theme/ff-editor.js?v=06e4fd4df1"></script>
 package_name: Fillfox
 runtime_options:
   client_version: '3'

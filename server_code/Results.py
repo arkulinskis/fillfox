@@ -73,13 +73,14 @@ def get_results(form_id):
         steps.append({"id": b["id"], "label": b["label"] or b["key"], "reached": len([x for x in reached if x >= i])})
     s = f["settings"] or {}
     paid = Payments.for_form(f)
+    example = app_tables.forms.get(slug="democafe", is_demo=True)   # "Try it on an example" on the Compare tab
     return {"form": Forms.editor_view(f, role), "role": role,
             "responses": [_resp(r, paid) for r in complete[:MAX_ROWS]],
             "partial": [_resp(r, paid) for r in partial[:MAX_ROWS]] if s.get("save_partial") or f["is_demo"] else [],
             "unmatched_payments": Payments.unmatched(f, {r["token"] for r in everything}) if role != "viewer" else [],
             "stripe_url": anvil.server.get_api_origin() + "/stripe?form=" + f["slug"],
             "partial_count": len(partial), "spam": [_resp(r) for r in spam[:500]], "spam_reasons": Guard.REASONS,
-            "spam_days": Guard.KEEP_DAYS,
+            "spam_days": Guard.KEEP_DAYS, "example": example.get_id() if example else "",
             "funnel": {"views": f["views"] or 0, "starts": f["starts"] or 0, "complete": len(complete), "steps": steps},
             "file_base": anvil.server.get_api_origin() + "/file",
             "quiz_max": L.score(blocks, {})[1] if s.get("quiz") else None}

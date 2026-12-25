@@ -1,16 +1,22 @@
 from anvil import *
 
 from ._anvil_designer import ProfileTemplate
-from ... import auth, router, state
+from ... import auth, lifetime, router, state
 
 
 class Profile(ProfileTemplate):
-    """#profile: your name, light/dark, a password reset link, Privacy & Terms, feedback, sign out."""
+    """#profile: your name, light/dark, a password reset link, lifetime access (once payments are on), Privacy & Terms, feedback, sign out."""
 
     def __init__(self, args=(), **properties):
         super().__init__(**properties)
         self._show_me()
         self._show_theme()
+        s = lifetime.status()
+        self.lifetime_link.visible = lifetime.gate_on()
+        self.dom_nodes["lifetime_note"].textContent = "you have it" if s.get("unlocked") else "$%s once" % (s.get("price") or 0)
+
+    def lifetime_click(self, event):
+        lifetime.offer()
 
     def _show_me(self):
         me = state.me()

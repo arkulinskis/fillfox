@@ -3,7 +3,7 @@
    a page. Components/Editor mounts it; its server calls go through UI.api (ff-ui.js -> client_code/ff.py bridge). */
 (function () {
   var esc = UI.esc;
-  var TABS = [['build', 'Build', 'edit'], ['design', 'Design', 'palette'], ['settings', 'Settings', 'gear'], ['share', 'Share', 'share']];
+  var TABS = [['build', 'Build', 'edit'], ['path', 'Path', 'branch'], ['design', 'Design', 'palette'], ['settings', 'Settings', 'gear'], ['share', 'Share', 'share']];
 
   /* ------------------------------------------------------------------ one block in the editor */
   function optRows(b, quiz) {
@@ -95,7 +95,7 @@
   /* ------------------------------------------------------------------ the page */
   FF.editor = function (view, ctx) {
     var id = ctx.args[0], tab = TABS.some(function (t) { return t[0] === ctx.args[1]; }) ? ctx.args[1] : 'build';
-    var S = null, hist = [], fut = [], saveTimer = null, histTimer = null, saving = false, dirty = false, menu = null, prevTimer = null, prevCtl = null;
+    var S = null, hist = [], fut = [], saveTimer = null, histTimer = null, saving = false, dirty = false, menu = null, prevTimer = null, prevCtl = null, pathCtl = null;
     view.innerHTML = '<div class="ui-wrap"><div class="ui-skel" style="height:420px"></div></div>';
 
     function snap() { return JSON.stringify({ title: S.title, blocks: S.blocks, settings: S.settings }); }
@@ -157,7 +157,8 @@
     function draw() {
       var body = view.querySelector('[data-tab-body]');
       if (prevCtl) { prevCtl.destroy(); prevCtl = null; }
-      ({ build: drawBuild, design: drawDesign, settings: drawSettings, share: drawShare })[tab](body);
+      if (pathCtl) { pathCtl.destroy(); pathCtl = null; }
+      ({ build: drawBuild, path: drawPath, design: drawDesign, settings: drawSettings, share: drawShare })[tab](body);
       updUndo();
     }
 
@@ -251,11 +252,13 @@
 
     /* logic editor */
     function logicModal(b) {
-      var idx = S.blocks.indexOf(b), earlier = S.blocks.slice(0, idx).filter(FF.isAsked);
+      // b is a block, or one of the form's endings (then every question counts as an earlier one)
+      var idx = S.blocks.indexOf(b), end = idx < 0, earlier = (end ? S.blocks : S.blocks.slice(0, idx)).filter(function (x) { return FF.isAsked(x) || (end && x.type === 'calc'); });
+      var done = function () { changed(true); if (tab === 'build') redrawBlocks(); else draw(); };
       var lg = JSON.parse(JSON.stringify(b.logic || { match: 'all', rules: [] }));
-      if (!earlier.length) { UI.toast('Logic uses answers to earlier questions. Add a question above this one first.', 'error'); return; }
+      if (!earlier.length) { UI.toast(end ? 'Add a question first: rules look at the answers.' : 'Logic uses answers to earlier questions. Add a question above this one first.', 'error'); return; }
       if (!lg.rules.length) lg.rules.push({ q: earlier[earlier.length - 1].id, op: 'eq', v: '' });
-      var m = UI.modal('<h2>Show this ' + (b.type === 'page' ? 'page' : 'block') + ' only when…</h2><p class="muted small">“' + esc(b.label || FF.TYPES[b.type].label) + '”' + (b.type === 'page' ? ' and everything after it, up to the next page' : '') + '</p><div data-lg></div>', { wide: true });
+      var m = UI.modal('<h2>Show this ' + (end ? 'ending' : b.type === 'page' ? 'page' : 'block') + (end ? ' when…' : ' only when…') + '</h2><p class="muted small">“' + esc(end ? b.title : b.label || FF.TYPES[b.type].label) + '”' + (b.type === 'page' ? ' and everything after it, up to the next page' : '') + '</p><div data-lg></div>', { wide: true });
       var box = m.el.querySelector('[data-lg]');
       function valueField(r) {
         var q = S.blocks.filter(function (x) { return x.id === r.q; })[0];
@@ -275,8 +278,8 @@
               '<div style="flex:1.5;min-width:140px">' + valueField(r) + '</div><button type="button" class="ui-btn ghost icon" data-rmrule aria-label="Remove rule">' + UI.icon('x') + '</button></div>';
           }).join('') +
           '<button type="button" class="ed-linkbtn" data-addrule>' + UI.icon('plus') + 'Add a rule</button>' +
-          '<div class="ed-rule" style="margin-top:16px">' + UI.icon('branch') + '<span>Shown only when ' + esc(FF.ruleText({ logic: lg }, S.blocks) || '…') + '</span></div>' +
-          '<div class="ui-row end" style="margin-top:18px">' + (b.logic ? '<button type="button" class="ui-btn danger" data-clear>Always show</button>' : '') + '<span class="ui-spacer"></span><button type="button" class="ui-btn ghost" data-close>Cancel</button><button type="button" class="ui-btn primary" data-savelg>Save rule</button></div>';
+          '<div class="ed-rule" style="margin-top:16px">' + UI.icon('branch') + '<span>' + (end ? 'Shown when ' : 'Shown only when ') + esc(FF.ruleText({ logic: lg }, S.blocks) || '…') + '</span></div>' +
+          '<div class="ui-row end" style="margin-top:18px">' + (b.logic ? '<button type="button" class="ui-btn danger" data-clear>' + (end ? 'Remove the rule' : 'Always show') + '</button>' : '') + '<span class="ui-spacer"></span><button type="button" class="ui-btn ghost" data-close>Cancel</button><button type="button" class="ui-btn primary" data-savelg>Save rule</button></div>';
       }
       function read() {
         box.querySelectorAll('[data-ri]').forEach(function (row) {
@@ -291,11 +294,11 @@
         var mt = e.target.closest('[data-match]'); if (mt) { read(); lg.match = mt.getAttribute('data-match'); render(); return; }
         if (e.target.closest('[data-addrule]')) { read(); lg.rules.push({ q: earlier[earlier.length - 1].id, op: 'answered', v: '' }); render(); return; }
         var rm = e.target.closest('[data-rmrule]'); if (rm) { read(); lg.rules.splice(+rm.closest('[data-ri]').getAttribute('data-ri'), 1); if (!lg.rules.length) lg.rules.push({ q: earlier[0].id, op: 'answered', v: '' }); render(); return; }
-        if (e.target.closest('[data-clear]')) { delete b.logic; m.close(); changed(true); redrawBlocks(); return; }
+        if (e.target.closest('[data-clear]')) { delete b.logic; m.close(); done(); return; }
         if (e.target.closest('[data-savelg]')) {
           read();
           lg.rules.forEach(function (r) { var q = S.blocks.filter(function (x) { return x.id === r.q; })[0]; if (q && FF.hasOptions(q) && !r.v && r.op !== 'answered' && r.op !== 'empty') r.v = q.options[0] && q.options[0].id; if (q && q.type === 'yesno' && !r.v) r.v = 'yes'; });
-          b.logic = lg; m.close(); changed(true); redrawBlocks();
+          b.logic = lg; m.close(); done();
         }
       });
       render();
@@ -345,7 +348,7 @@
       insertBlock(c, S.blocks.indexOf(b) + 1);
     }
     function del(b) {
-      var users = S.blocks.filter(function (x) { return x.logic && x.logic.rules.some(function (r) { return r.q === b.id; }); });
+      var users = S.blocks.concat(S.settings.endings || []).filter(function (x) { return x.logic && x.logic.rules.some(function (r) { return r.q === b.id; }); });
       var i = S.blocks.indexOf(b); S.blocks.splice(i, 1);
       users.forEach(function (x) { x.logic.rules = x.logic.rules.filter(function (r) { return r.q !== b.id; }); if (!x.logic.rules.length) delete x.logic; });
       changed(true); redrawBlocks();
@@ -368,6 +371,18 @@
       });
     }
 
+    /* ---------------- path: the whole form as folded paper, with every rule in one list */
+    function drawPath(body) {
+      var nums = numbers(), rules = S.blocks.filter(function (b) { return b.logic && b.logic.rules && b.logic.rules.length; }), ends = (S.settings.endings || []).filter(function (e) { return e.logic; });
+      var row = function (tag, what, rule, edit) { return '<li><span class="mono">' + esc(tag) + '</span><div><b>' + esc(what) + '</b><span>' + esc(rule) + '</span></div>' + edit + '</li>'; };
+      body.innerHTML = '<div class="ed-path"><div class="ed-path-h"><h2>The path people take</h2><p class="muted">One fold per question. A question with a rule leaves the path on its own raised strip, and everyone else walks straight past. Once people answer, <a href="#results/' + esc(id) + '/dropoff">Results</a> shows the same path cut where they leave.</p></div><div data-path></div>' +
+        '<h3>Rules in this form</h3>' + (rules.length || ends.length ? '<ul class="ed-rules">' +
+          rules.map(function (b) { return row(b.type === 'page' ? 'Page' : nums[b.id] || FF.TYPES[b.type].label, b.label || b.key || FF.TYPES[b.type].label, 'Shown only when ' + FF.ruleText(b, S.blocks), '<button type="button" class="ui-btn sm" data-prule="' + esc(b.id) + '">' + UI.icon('branch') + 'Change</button>'); }).join('') +
+          ends.map(function (e) { return row('End', e.title, 'Shown when ' + FF.ruleText(e, S.blocks), '<a class="ui-btn sm" href="#edit/' + esc(id) + '/settings">' + UI.icon('gear') + 'Endings</a>'); }).join('') + '</ul>'
+          : '<p class="muted">None yet: everyone gets the same questions. In Build, choose Logic on a question to show it only to some people.</p>') + '</div>';
+      pathCtl = FF.path.mount(body.querySelector('[data-path]'), FF.path.model(S, null), { onEdit: function (bid) { FF.path.goto = bid; location.hash = '#edit/' + id; } });
+    }
+
     /* ---------------- design */
     function drawDesign(body) {
       var s = S.settings;
@@ -387,6 +402,7 @@
           '<div class="ed-field"><span>Alignment</span><div class="ui-seg"><button type="button" data-align="left" class="' + (s.align !== 'center' ? 'on' : '') + '">Left</button><button type="button" data-align="center" class="' + (s.align === 'center' ? 'on' : '') + '">Centre</button></div></div>' +
           '<label class="ed-field"><span>Language of buttons and messages</span><select data-f="lang">' + Object.keys(FF.LANGS).map(function (k) { return '<option value="' + k + '"' + (s.lang === k ? ' selected' : '') + '>' + FF.LANGS[k] + '</option>'; }).join('') + '</select></label>' +
           '<label class="ed-field"><span>Submit button text <em>(optional)</em></span><input type="text" data-f="button" value="' + esc(s.button || '') + '" placeholder="Submit" maxlength="40"></label>' +
+          (S.pro && S.pro.gate ? '<label class="ed-toggle"><input type="checkbox" data-f="hide_badge"' + (s.hide_badge && S.pro.unlocked ? ' checked' : '') + '><div><b>Hide “Made with Fillfox”</b><span>' + (S.pro.unlocked ? 'Your form shows no Fillfox line at the bottom.' : 'Part of lifetime access, a one-time purchase.') + '</span></div></label>' : '') +
           '<label class="ed-toggle"><input type="checkbox" data-f="progress"' + (s.progress !== false ? ' checked' : '') + '><div><b>Progress bar</b><span>A thin bar at the top shows how far along people are.</span></div></label></div>' +
         '</div><div><div class="ed-prev-h"><span>Live preview</span><span data-prevnote></span></div><div class="ed-prev" data-prev></div></div></div></div>';
       queuePreview(true);
@@ -401,18 +417,34 @@
     }
 
     /* ---------------- settings */
+    var LOOKS = { tick: 'Tick', party: 'Confetti', heart: 'Heart', star: 'Star', plain: 'Text only' };
+    function endingHtml(e, i, s, quiz) {
+      var ev = e.event || {}, many = s.endings.length > 1, rule = e.logic && e.logic.rules && e.logic.rules.length ? FF.ruleText(e, S.blocks) : '';
+      var f = function (k, label, html) { return '<label class="ed-field"><span>' + label + '</span>' + html + '</label>'; };
+      return '<div class="ed-end" data-ei="' + i + '"><div class="row"><b>' + (many ? 'Ending ' + (i + 1) : 'Thank-you page') + '</b>' + (quiz ? '<label class="small">Score at least <input type="number" data-e="min_score" value="' + esc(e.min_score == null ? '' : e.min_score) + '" style="width:70px;min-height:32px;padding:4px 8px" placeholder="any"></label>' : '') +
+          '<span class="ui-spacer"></span>' + (many ? '<button type="button" class="ui-btn ghost sm" data-rmend aria-label="Remove ending ' + (i + 1) + '">' + UI.icon('trash') + '</button>' : '') + '</div>' +
+        (many || rule ? '<div class="ed-rule">' + UI.icon('branch') + '<span>' + (rule ? 'Shown when ' + esc(rule) : quiz && e.min_score != null ? 'Shown from ' + esc(e.min_score) + ' points' : 'For everyone no other ending fits') + '</span><button type="button" class="ed-linkbtn" data-endlogic>' + (rule ? 'Edit' : 'Add a rule') + '</button></div>' : '') +
+        '<input type="text" data-e="title" value="' + esc(e.title) + '" placeholder="Thank you!" maxlength="160" aria-label="Ending title">' +
+        '<textarea data-e="text" rows="2" placeholder="Your answers were sent." aria-label="Ending text">' + esc(e.text || '') + '</textarea>' +
+        '<div class="ed-looks" role="group" aria-label="Look">' + Object.keys(LOOKS).map(function (k) { return '<button type="button" data-look="' + k + '" aria-pressed="' + ((e.look || 'tick') === k) + '">' + LOOKS[k] + '</button>'; }).join('') + '</div>' +
+        '<details' + (e.url || e.button || e.event || e.redirect ? ' open' : '') + '><summary>Button, calendar and redirect</summary><div class="ed-end-more">' +
+          f('', 'Button text', '<input type="text" data-e="button" value="' + esc(e.button || '') + '" placeholder="See the menu" maxlength="60">') +
+          f('', 'Button link', '<input type="url" data-e="url" value="' + esc(e.url || '') + '" placeholder="https://...">') +
+          '<p>Calendar: with a date, people get an “Add to calendar” button.</p>' +
+          f('', 'Event name', '<input type="text" data-ev="title" value="' + esc(ev.title || '') + '" placeholder="' + esc(S.title || 'Summer party') + '" maxlength="160">') +
+          f('', 'Place', '<input type="text" data-ev="place" value="' + esc(ev.place || '') + '" maxlength="200">') +
+          f('', 'Date', '<input type="date" data-ev="date" value="' + esc(ev.date || '') + '">') +
+          f('', 'Start time', '<input type="time" data-ev="time" value="' + esc(ev.time || '') + '">') +
+          f('', 'Length in minutes', '<input type="number" min="5" max="10080" data-ev="minutes" value="' + esc(ev.minutes || '') + '" placeholder="60">') +
+          f('', 'Or go straight to another page', '<input type="url" data-e="redirect" value="' + esc(e.redirect || '') + '" placeholder="https://...">') + '</div></details></div>';
+    }
     function drawSettings(body) {
       var s = S.settings, quiz = s.quiz;
       var tog = function (k, title, text) { return '<label class="ed-toggle"><input type="checkbox" data-f="' + k + '"' + (s[k] ? ' checked' : '') + '><div><b>' + title + '</b><span>' + text + '</span></div></label>'; };
       body.innerHTML = '<div class="ed-body" style="grid-template-columns:1fr"><div class="ed-two"><div>' +
-        '<div class="ed-sec"><h3>Endings</h3><p class="muted">What people see after sending. Write <code>{field}</code> to show an answer' + (quiz ? ', <code>{score}</code> for the score' : '') + '.' + (quiz ? ' With a quiz, each ending can need a minimum score.' : '') + '</p><div data-ends>' +
-          (s.endings || []).map(function (e, i) {
-            return '<div class="ed-end" data-ei="' + i + '"><div class="row"><span class="ui-badge">' + (i === 0 && !quiz ? 'Thank-you page' : 'Ending ' + (i + 1)) + '</span>' + (quiz ? '<label class="small">Score at least <input type="number" data-e="min_score" value="' + esc(e.min_score == null ? '' : e.min_score) + '" style="width:70px;min-height:32px;padding:4px 8px" placeholder="any"></label>' : '') +
-              '<span class="ui-spacer"></span>' + ((s.endings || []).length > 1 ? '<button type="button" class="ui-btn ghost sm" data-rmend>' + UI.icon('trash') + '</button>' : '') + '</div>' +
-              '<input type="text" data-e="title" value="' + esc(e.title) + '" placeholder="Thank you!" maxlength="160" aria-label="Ending title">' +
-              '<textarea data-e="text" rows="2" placeholder="Your answers were sent." aria-label="Ending text">' + esc(e.text || '') + '</textarea>' +
-              '<input type="url" data-e="redirect" value="' + esc(e.redirect || '') + '" placeholder="Then go to https://... (optional)" aria-label="Redirect address"></div>';
-          }).join('') + '</div>' + (quiz ? '<button type="button" class="ui-btn sm" data-addend>' + UI.icon('plus') + 'Add an ending</button>' : '') + '</div>' +
+        '<div class="ed-sec"><h3>Endings</h3><p class="muted">What people see after sending. Write <code>{field}</code> to show an answer' + (quiz ? ', <code>{score}</code> for the score' : '') + '. With more than one, the first ending whose rule fits is shown, and one without a rule is for everyone else.</p><div data-ends>' +
+          (s.endings || []).map(function (e, i) { return endingHtml(e, i, s, quiz); }).join('') + '</div>' + ((s.endings || []).length < 8 ? '<button type="button" class="ui-btn sm" data-addend>' + UI.icon('plus') + 'Add an ending</button>' : '') +
+          tog('receipt', 'Let people print or save their answers', 'The ending shows a reference number and a button to print the answers or save them as a PDF.') + '</div>' +
         '<div class="ed-sec"><h3>Quiz</h3>' + tog('quiz', 'Quiz mode', 'Mark correct answers on choices (the ✓ next to options) and accepted answers on short questions. Answers are scored on the server, so nobody can peek.') +
           (quiz ? tog('show_score', 'Show the score at the end', 'People see “4 / 5” on their ending.') : '') + '</div>' +
         '</div><div>' +
@@ -420,7 +452,9 @@
           '<label class="ed-field"><span>Close after this date <em>(optional)</em></span><input type="date" data-f="close_at" value="' + esc(s.close_at || '') + '"></label>' +
           '<label class="ed-field"><span>Stop after this many answers <em>(optional)</em></span><input type="number" data-f="limit" min="1" value="' + esc(s.limit || '') + '" placeholder="No limit"></label>' +
           '<label class="ed-field"><span>Message when closed</span><input type="text" data-f="closed_message" value="' + esc(s.closed_message || '') + '" maxlength="400"></label>' +
-          tog('one_per_device', 'One answer per device', 'After sending, the same browser sees “You already answered”. Light protection, not a guarantee.') + '</div>' +
+          tog('one_per_device', 'One answer per device', 'After sending, the same browser sees “You already answered”. Light protection, not a guarantee.') +
+          tog('resume', 'Let people finish later', 'A “Finish later” button gives them a private link that works on any device for 30 days. What they typed is locked in their browser first, so neither you nor Fillfox can read it.') +
+          tog('spam_filter', 'Keep spam apart', 'Answers that look automatic go to a Spam folder in Results, with the reason, for 30 days. Nothing is thrown away unseen, and people never get a puzzle.') + '</div>' +
         '<div class="ed-sec"><h3>Data and privacy</h3>' +
           tog('save_partial', 'Keep unfinished answers', 'See what people typed before they left. Off by default: turn it on only if you need it, and say so in your description.') +
           '<label class="ed-field"><span>Delete answers automatically after</span><select data-f="retention_days">' + [['', 'Never'], [30, '30 days'], [90, '90 days'], [180, '6 months'], [365, '1 year'], [730, '2 years']].map(function (o) {
@@ -545,6 +579,11 @@
         if (el.tagName === 'TEXTAREA') grow(el);
         changed(); return;
       }
+      if (el.hasAttribute('data-ev')) {   // the ending's calendar event
+        var ed = S.settings.endings[+el.closest('[data-ei]').getAttribute('data-ei')]; ed.event = ed.event || {};
+        ed.event[el.getAttribute('data-ev')] = el.type === 'number' ? (el.value === '' ? null : +el.value) : el.value;
+        changed(); return;
+      }
       if (el.hasAttribute('data-pf-key')) {
         var parts = [];
         view.querySelectorAll('[data-pf-key]').forEach(function (x) { if (x.value.trim()) parts.push(encodeURIComponent(x.getAttribute('data-pf-key')) + '=' + encodeURIComponent(x.value.trim())); });
@@ -560,7 +599,9 @@
         if (f === 'accent') view.querySelectorAll('[data-accent]').forEach(function (b) { b.classList.remove('on'); });
         changed(); return;
       }
-      if (['progress', 'quiz', 'show_score', 'one_per_device', 'save_partial', 'notify', 'copy_to_respondent', 'public_results', 'results_on_end'].indexOf(f) >= 0) {
+      if (['progress', 'quiz', 'show_score', 'one_per_device', 'save_partial', 'notify', 'copy_to_respondent', 'public_results', 'results_on_end', 'receipt', 'resume', 'spam_filter', 'hide_badge'].indexOf(f) >= 0) {
+        if (f === 'hide_badge' && el.checked && !S.pro.unlocked) { el.checked = false; UI.bridge('offer', JSON.stringify({ feature: 'Forms without the Fillfox line' })); return; }
+        if (e.type !== 'change') return;   // a checkbox fires input and change: once is enough
         S.settings[f] = el.checked; changed(true);
         if (f === 'quiz') drawSettings(view.querySelector('[data-tab-body]'));
         if (f === 'public_results') { if (el.checked) S.settings.results_on_end = true; drawShare(view.querySelector('[data-tab-body]')); }
@@ -650,7 +691,10 @@
       if (rt) { var em = rt.getAttribute('data-rmteam'); UI.api('set_collaborators', id, S.collaborators.filter(function (x) { return x !== em; })).then(function (r) { S.collaborators = r.collaborators; drawShare(view.querySelector('[data-tab-body]')); }); return; }
       var ac = t.closest('[data-accent]'); if (ac) { S.settings.accent = ac.getAttribute('data-accent'); view.querySelectorAll('[data-accent]').forEach(function (x) { x.classList.toggle('on', x === ac); }); var ci = view.querySelector('input[type=color]'); if (ci) ci.value = S.settings.accent; changed(true); return; }
       var al = t.closest('[data-align]'); if (al) { S.settings.align = al.getAttribute('data-align'); view.querySelectorAll('[data-align]').forEach(function (x) { x.classList.toggle('on', x === al); }); changed(true); return; }
-      if (t.closest('[data-addend]')) { S.settings.endings.push({ id: FF.uid(6), title: 'Thank you!', text: '', min_score: null, redirect: '' }); changed(true); drawSettings(view.querySelector('[data-tab-body]')); return; }
+      if (t.closest('[data-addend]')) { S.settings.endings.push({ id: FF.uid(6), title: 'Thank you!', text: '', min_score: null, redirect: '', look: 'tick', button: '', url: '', event: null, logic: null }); changed(true); drawSettings(view.querySelector('[data-tab-body]')); return; }
+      var lk = t.closest('[data-look]'); if (lk) { S.settings.endings[+lk.closest('[data-ei]').getAttribute('data-ei')].look = lk.getAttribute('data-look'); lk.parentNode.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === lk)); }); changed(true); return; }
+      var el = t.closest('[data-endlogic]'); if (el) { logicModal(S.settings.endings[+el.closest('[data-ei]').getAttribute('data-ei')]); return; }
+      var pr = t.closest('[data-prule]'); if (pr) { logicModal(S.blocks.filter(function (x) { return x.id === pr.getAttribute('data-prule'); })[0]); return; }
       var re = t.closest('[data-rmend]'); if (re) { S.settings.endings.splice(+re.closest('[data-ei]').getAttribute('data-ei'), 1); changed(true); drawSettings(view.querySelector('[data-tab-body]')); return; }
       var go = t.closest('[data-goto]'); if (go) { var be = view.querySelector('.ed-b[data-id="' + go.getAttribute('data-goto') + '"]'); if (be) { be.scrollIntoView({ block: 'center', behavior: 'smooth' }); var l = be.querySelector('.lab, input'); if (l) setTimeout(function () { l.focus({ preventScroll: true }); }, 300); } return; }
       var ins = t.closest('[data-insert]'); if (ins) { var at = +ins.getAttribute('data-insert'); openMenu(ins, '', function (nb) { insertBlock(nb, at); }); return; }
@@ -714,11 +758,15 @@
       S = d; S.settings.endings = S.settings.endings || [];
       lastSnap = snap();
       view.innerHTML = frame(); draw();
+      if (tab === 'build' && FF.path && FF.path.goto) {   // "Edit this question" on the path
+        var want = view.querySelector('.ed-b[data-id="' + FF.path.goto + '"]'); FF.path.goto = null;
+        if (want) setTimeout(function () { want.scrollIntoView({ block: 'center' }); var l = want.querySelector('.lab'); if (l) l.focus({ preventScroll: true }); }, 60);
+      }
       if (tab === 'build' && !S.blocks.length) { var nl = view.querySelector('[data-newline]'); if (nl) nl.focus(); }
     });
     return {
       ready: ready,
-      destroy: function () { if (dirty) save(); closeMenu(); document.removeEventListener('keydown', onKey); window.removeEventListener('beforeunload', beforeUnload); if (prevCtl) prevCtl.destroy(); }
+      destroy: function () { if (dirty) save(); closeMenu(); document.removeEventListener('keydown', onKey); window.removeEventListener('beforeunload', beforeUnload); if (prevCtl) prevCtl.destroy(); if (pathCtl) pathCtl.destroy(); }
     };
   };
 })();

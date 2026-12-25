@@ -1,4 +1,4 @@
-/* ffr.js: the form renderer (FF.render), unchanged from the JavaScript version (web/pages/_ffr.html). Draws a form
+/* ffr.js: the form renderer (FF.render). Draws a form
    for respondents (classic pages or one question at a time, logic, signatures, files, payments, endings).
    Used by Components/FormView (the public #f page, template try-outs) and the editor's preview. */
 (function () {
@@ -61,6 +61,16 @@
         number: 'Lūdzu, ievadi skaitli.', range: 'Skaitlis ir ārpus robežām.', date: 'Lūdzu, izvēlies datumu.', time: 'Lūdzu, izvēlies laiku.', option: 'Lūdzu, izvēlies variantu.',
         count: 'Lūdzu, izvēlies pareizo variantu skaitu.', ranking: 'Lūdzu, sakārto šos.', signature: 'Lūdzu, paraksties.', file: 'Lūdzu, uzgaidi augšupielādi.' } }
   };
+  /* words added with finish later, receipts and calendar buttons */
+  var MORE = {
+    en: {"later": "Finish later", "laterT": "Your place is saved", "laterP": "Open this link on any device in the next {n} days to carry on. Your answers are locked inside the link: nobody else can read them, not even the owner of this form.", "copy": "Copy link", "copied": "Copied", "mail": "Email it to myself", "back2": "Keep going", "resumed": "Welcome back. Your answers are here.", "gone": "That saved form has expired or was already sent. You can start again below.", "print": "Save or print my answers", "cal": "Add to calendar", "ref": "Reference", "sentOn": "Sent", "nq": ["question", "questions"], "hint": "10 MB · PDF, images, office files, zip", "big": "{name} is over 10 MB.", "fail": "That didn't work. Please try again.", "noPay": "Payment is not set up yet.", "saving": "Saving…"},
+    fr: {"later": "Finir plus tard", "laterT": "Votre progression est enregistrée", "laterP": "Ouvrez ce lien sur n’importe quel appareil dans les {n} prochains jours pour continuer. Vos réponses sont verrouillées dans le lien : personne d’autre ne peut les lire, pas même le propriétaire du formulaire.", "copy": "Copier le lien", "copied": "Copié", "mail": "Me l’envoyer par courriel", "back2": "Continuer", "resumed": "Bon retour. Vos réponses sont ici.", "gone": "Ce formulaire enregistré a expiré ou a déjà été envoyé. Vous pouvez recommencer ci-dessous.", "print": "Enregistrer ou imprimer mes réponses", "cal": "Ajouter au calendrier", "ref": "Référence", "sentOn": "Envoyé", "nq": ["question", "questions"], "hint": "10 Mo · PDF, images, documents, zip", "big": "{name} dépasse 10 Mo.", "fail": "Ça n’a pas fonctionné. Réessayez.", "noPay": "Le paiement n’est pas encore configuré.", "saving": "Enregistrement…"},
+    es: {"later": "Terminar después", "laterT": "Tu progreso está guardado", "laterP": "Abre este enlace en cualquier dispositivo durante los próximos {n} días para continuar. Tus respuestas están cifradas dentro del enlace: nadie más puede leerlas, ni siquiera el dueño del formulario.", "copy": "Copiar enlace", "copied": "Copiado", "mail": "Enviármelo por correo", "back2": "Seguir", "resumed": "Hola de nuevo. Aquí están tus respuestas.", "gone": "Ese formulario guardado caducó o ya se envió. Puedes empezar de nuevo abajo.", "print": "Guardar o imprimir mis respuestas", "cal": "Añadir al calendario", "ref": "Referencia", "sentOn": "Enviado", "nq": ["pregunta", "preguntas"], "hint": "10 MB · PDF, imágenes, documentos, zip", "big": "{name} supera los 10 MB.", "fail": "No funcionó. Inténtalo de nuevo.", "noPay": "El pago aún no está configurado.", "saving": "Guardando…"},
+    de: {"later": "Später fertigstellen", "laterT": "Ihr Stand ist gespeichert", "laterP": "Öffnen Sie diesen Link in den nächsten {n} Tagen auf einem beliebigen Gerät, um weiterzumachen. Ihre Antworten sind im Link verschlüsselt: Niemand sonst kann sie lesen, auch nicht der Besitzer des Formulars.", "copy": "Link kopieren", "copied": "Kopiert", "mail": "An mich selbst mailen", "back2": "Weitermachen", "resumed": "Willkommen zurück. Ihre Antworten sind da.", "gone": "Dieses gespeicherte Formular ist abgelaufen oder wurde schon gesendet. Sie können unten neu beginnen.", "print": "Meine Antworten speichern oder drucken", "cal": "In den Kalender", "ref": "Referenz", "sentOn": "Gesendet", "nq": ["Frage", "Fragen"], "hint": "10 MB · PDF, Bilder, Dokumente, Zip", "big": "{name} ist größer als 10 MB.", "fail": "Das hat nicht geklappt. Bitte noch einmal versuchen.", "noPay": "Die Zahlung ist noch nicht eingerichtet.", "saving": "Speichern…"},
+    pt: {"later": "Terminar mais tarde", "laterT": "O seu progresso está guardado", "laterP": "Abra esta ligação em qualquer dispositivo nos próximos {n} dias para continuar. As suas respostas estão cifradas dentro da ligação: mais ninguém as pode ler, nem o dono do formulário.", "copy": "Copiar ligação", "copied": "Copiado", "mail": "Enviar para o meu email", "back2": "Continuar", "resumed": "Bem-vindo de volta. As suas respostas estão aqui.", "gone": "Esse formulário guardado expirou ou já foi enviado. Pode recomeçar abaixo.", "print": "Guardar ou imprimir as minhas respostas", "cal": "Adicionar ao calendário", "ref": "Referência", "sentOn": "Enviado", "nq": ["pergunta", "perguntas"], "hint": "10 MB · PDF, imagens, documentos, zip", "big": "{name} tem mais de 10 MB.", "fail": "Não funcionou. Tente novamente.", "noPay": "O pagamento ainda não está configurado.", "saving": "A guardar…"},
+    lv: {"later": "Pabeigt vēlāk", "laterT": "Tavs progress ir saglabāts", "laterP": "Atver šo saiti jebkurā ierīcē nākamo {n} dienu laikā, lai turpinātu. Tavas atbildes ir šifrētas pašā saitē: neviens cits tās nevar izlasīt, pat ne formas īpašnieks.", "copy": "Kopēt saiti", "copied": "Nokopēts", "mail": "Nosūtīt sev e-pastā", "back2": "Turpināt", "resumed": "Sveiks atpakaļ! Tavas atbildes ir šeit.", "gone": "Šī saglabātā forma ir beigusies vai jau nosūtīta. Vari sākt no jauna zemāk.", "print": "Saglabāt vai izdrukāt manas atbildes", "cal": "Pievienot kalendāram", "ref": "Atsauce", "sentOn": "Nosūtīts", "nq": ["jautājums", "jautājumi"], "hint": "10 MB · PDF, attēli, dokumenti, zip", "big": "{name} ir lielāks par 10 MB.", "fail": "Neizdevās. Lūdzu, mēģini vēlreiz.", "noPay": "Maksājums vēl nav iestatīts.", "saving": "Saglabā…"}
+  };
+  Object.keys(MORE).forEach(function (k) { Object.assign(T[k], MORE[k]); });
   FF.T = T;
   var STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m12 2.8 2.9 5.9 6.5.9-4.7 4.6 1.1 6.4L12 17.6l-5.8 3 1.1-6.4-4.7-4.6 6.5-.9z"/></svg>';
   var LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -84,7 +94,8 @@
     var inputIndex = {}; blocks.filter(FF.isInput).forEach(function (b, i) { inputIndex[b.id] = i; });
     var draftKey = 'fillfox.d.' + form.slug, doneKey = 'fillfox.done.' + form.slug;
     var answers = {}, errors = {}, step = 0, anchor = null, started = false, reached = -1, t0 = Date.now(), uploading = 0, finished = false;
-    var shuffled = {}, timers = [];
+    var shuffled = {}, timers = [], times = {}, lastT = Date.now();
+    function pipe(text, extra) { return FF.pipe(text, blocks, answers, extra, t); }
     var accent = s.accent || '#0a0a0a', ink = FF.inkOn(accent);
     var darkAccent = FF.contrast(accent, '#ffffff') > 9 || FF.contrast(accent, '#0b0b0b') < 1.6;
 
@@ -105,15 +116,19 @@
       else if (['file', 'signature', 'ranking', 'calc'].indexOf(b.type) < 0) answers[b.id] = raw.slice(0, 500);
     });
 
-    var restored = false;
+    var restored = false, resumed = false, draftCode = null;
     if (mode === 'live') {
       try {
         var d = JSON.parse(localStorage.getItem(draftKey) || 'null');
         if (d && d.answers && Date.now() - d.t < 7 * 864e5 && Object.keys(d.answers).length) {
           Object.keys(d.answers).forEach(function (k) { if (byId[k] && !(byId[k].type === 'hidden' && k in answers)) answers[k] = d.answers[k]; });
-          restored = true; started = true;
+          restored = true; started = true; draftCode = d.code || null;
         }
       } catch (e) {}
+      if (opts.draft) {   // opened from a "finish later" link: those answers win over what this device remembers
+        Object.keys(opts.draft.answers || {}).forEach(function (k) { if (byId[k]) answers[k] = opts.draft.answers[k]; });
+        anchor = byId[opts.draft.anchor] ? opts.draft.anchor : null; draftCode = opts.draft.code; restored = started = resumed = true;
+      }
     }
 
     host.innerHTML = '';
@@ -127,14 +142,14 @@
 
     function save() {
       if (mode !== 'live' || finished) return;
-      try { localStorage.setItem(draftKey, JSON.stringify({ answers: answers, t: Date.now() })); } catch (e) {}
+      try { localStorage.setItem(draftKey, JSON.stringify({ answers: answers, t: Date.now(), code: draftCode })); } catch (e) {}
     }
 
     /* ---------------- block HTML */
     function lab(b, forId) {
       var req = b.required ? '<span class="ffr-req">(' + esc(t.required) + ')</span>' : '';
       var n = numOf[b.id] ? '<span class="ffr-n" aria-hidden="true">' + numOf[b.id] + '</span>' : '';
-      var text = '<span data-pipe="' + esc(b.label || '') + '">' + esc(FF.pipe(b.label, blocks, answers)) + '</span>';
+      var text = '<span data-pipe="' + esc(b.label || '') + '">' + esc(pipe(b.label)) + '</span>';
       return forId ? '<label class="ffr-lab" for="' + forId + '">' + n + text + req + '</label>' : '<legend>' + n + text + req + '</legend>';
     }
     function help(b) { return b.help ? '<p class="ffr-help" id="h-' + b.id + '">' + esc(b.help) + '</p>' : ''; }
@@ -153,8 +168,8 @@
       var common = ' id="' + id + '" name="' + b.id + '" aria-describedby="' + described(b) + '"' + (b.required ? ' aria-required="true"' : '') +
         (b.placeholder ? ' placeholder="' + esc(b.placeholder) + '"' : '') + (auto ? ' autocomplete="' + auto + '"' : '');
       switch (kind) {
-        case 'heading': return '<' + (p.size || 'h2') + ' class="ffr-heading" data-pipe="' + esc(b.label) + '">' + esc(FF.pipe(b.label, blocks, answers)) + '</' + (p.size || 'h2') + '>';
-        case 'text': return '<div class="ffr-text" data-pipe-rich="' + esc(b.label) + '">' + FF.richText(FF.pipe(b.label, blocks, answers)) + '</div>';
+        case 'heading': return '<' + (p.size || 'h2') + ' class="ffr-heading" data-pipe="' + esc(b.label) + '">' + esc(pipe(b.label)) + '</' + (p.size || 'h2') + '>';
+        case 'text': return '<div class="ffr-text" data-pipe-rich="' + esc(b.label) + '">' + FF.richText(pipe(b.label)) + '</div>';
         case 'divider': return '<hr>';
         case 'image': return p.url ? '<figure class="ffr-img" style="margin:0"><img src="' + esc(p.url) + '" alt="' + esc(p.alt || '') + '" loading="lazy"></figure>' : '';
         case 'page': return b.label ? '<div class="ffr-page-title">' + esc(b.label) + '</div>' : '';
@@ -210,7 +225,7 @@
           }).join('') + '</ol>' + (Array.isArray(v) ? '' : '<p style="margin:8px 0 0"><button type="button" class="ffr-mini" data-keep="' + b.id + '">' + esc(t.keep) + '</button></p>') + err(b) + '</fieldset>';
         case 'file':
           return '<div class="ffr-q">' + lab(b, id) + help(b) + '<label class="ffr-drop" data-drop="' + b.id + '"><input type="file"' + common + ((p.max_files || 1) > 1 ? ' multiple' : '') + '>' +
-            UI.icon('upload') + ' <span>' + esc(t.upload) + '</span><br><span class="ffr-hint">10 MB · PDF, images, office files, zip</span></label><ul class="ffr-files" data-files="' + b.id + '"></ul>' + err(b) + '</div>';
+            UI.icon('upload') + ' <span>' + esc(t.upload) + '</span><br><span class="ffr-hint">' + esc(t.hint) + '</span></label><ul class="ffr-files" data-files="' + b.id + '"></ul>' + err(b) + '</div>';
         case 'signature':
           var typed = v && v.kind === 'type';
           return '<fieldset class="ffr-q ffr-sig" aria-describedby="' + described(b) + '">' + lab(b) + help(b) +
@@ -221,7 +236,7 @@
             '<div class="ffr-sig-row"><span>' + esc(t.signDraw) + '</span><button type="button" class="ffr-mini" data-sigclear="' + b.id + '">' + esc(t.clear) + '</button></div></div>' + err(b) + '</fieldset>';
         case 'payment':
           var pl = FF.paymentLink(b, answers), paidNow = v && v.confirmed;
-          if (!pl.url) return '<div class="ffr-q"><div class="ffr-lab" style="font-weight:600;margin-bottom:8px">' + lab(b, null).replace(/^<legend>|<\/legend>$/g, '') + '</div><div class="ffr-pay"><span class="ffr-hint" style="font-size:.9rem">' + esc(pl.needs ? t.payChoose : 'Payment is not set up yet.') + '</span></div>' + err(b) + '</div>';
+          if (!pl.url) return '<div class="ffr-q"><div class="ffr-lab" style="font-weight:600;margin-bottom:8px">' + lab(b, null).replace(/^<legend>|<\/legend>$/g, '') + '</div><div class="ffr-pay"><span class="ffr-hint" style="font-size:.9rem">' + esc(pl.needs ? t.payChoose : t.noPay) + '</span></div>' + err(b) + '</div>';
           var href = pl.url + (pl.url.indexOf('?') >= 0 ? '&' : '?') + 'client_reference_id=' + encodeURIComponent(opts.token || 'preview') + (payEmail() ? '&prefilled_email=' + encodeURIComponent(payEmail()) : '');
           return '<fieldset class="ffr-q" aria-describedby="' + described(b) + '">' + lab(b) + help(b) + '<div class="ffr-pay"><div class="ffr-pay-top"><span class="ffr-pay-amt">' + esc(pl.amount || '') + '</span>' +
             '<a class="ffr-btn" href="' + esc(href) + '" target="_blank" rel="noopener" data-paylink="' + b.id + '">' + UI.icon('external') + esc((b.props.button || t.pay) + (pl.amount && !b.props.button ? ' ' + pl.amount : '')) + '</a></div>' +
@@ -262,12 +277,13 @@
     /* ---------------- frame */
     var preview = mode === 'preview' ? '<div class="ffr-preview-bar">PREVIEW · answers are not saved</div>' : '';
     var head = '<header class="ffr-head"><h1 tabindex="-1">' + esc(form.title || 'Untitled form') + '</h1>' + (s.description ? '<p class="desc">' + FF.richText(s.description) + '</p>' : '') +
-      '<p class="meta">' + asked.length + ' QUESTION' + (asked.length === 1 ? '' : 'S') + ' · ~' + FF.minutes(blocks) + ' ' + esc(t.min.toUpperCase()) + '</p></header>';
+      '<p class="meta">' + asked.length + ' ' + esc(t.nq[asked.length === 1 ? 0 : 1].toUpperCase()) + ' · ~' + FF.minutes(blocks) + ' ' + esc(t.min.toUpperCase()) + '</p></header>';
     var foot = '<footer class="ffr-foot">' +
-      '<a class="brand" href="' + esc(location.origin + location.pathname) + '#landing" target="_blank" rel="noopener"><img src="_/theme/icon.svg" alt="">' + esc(t.made) + '</a>' +
+      (s.badge === false || (mode !== 'live' && s.hide_badge) ? '' : '<a class="brand" href="' + esc(location.origin + location.pathname) + '#landing" target="_blank" rel="noopener"><img src="_/theme/icon.svg" alt="">' + esc(t.made) + '</a>') +
       '<span>' + esc(t.noPw) + '</span>' + (mode === 'live' ? '<button type="button" data-report>' + esc(t.report) + '</button>' : '') +
       (s.privacy_contact ? '<span>' + esc(t.privacy) + ': ' + esc(s.privacy_contact) + '</span>' : '') + '</footer>';
 
+    var canLater = mode === 'live' && s.resume !== false && !!opts.onLater && asked.length >= 4 && FF.later.can();
     function showStep(dir) {
       var all = steps();
       if (anchor) { var idx = -1; all.forEach(function (st, i) { if (st.indexOf(anchor) >= 0) idx = i; }); if (idx >= 0) step = idx; }
@@ -279,13 +295,15 @@
       var body = root.querySelector('.ffr-in');
       body.innerHTML = (s.progress !== false && all.length > 1 ? '<div class="ffr-progress" role="progressbar" aria-valuemin="0" aria-valuemax="' + all.length + '" aria-valuenow="' + (step + 1) + '" aria-label="Step ' + (step + 1) + ' ' + t.of + ' ' + all.length + '"><i style="width:' + Math.round(100 * (step + (finished ? 1 : 0.5)) / all.length) + '%"></i></div>' : '') +
         (showHead ? head : '') +
-        (restored && step === 0 ? '<div class="ffr-notice"><span>' + esc(t.kept) + '</span><button type="button" data-restart>' + esc(t.startOver) + '</button></div>' : '') +
+        ((restored && step === 0) || resumed || opts.draftGone ? '<div class="ffr-notice" role="status"><span>' + esc(opts.draftGone ? t.gone : resumed ? t.resumed : t.kept) + '</span><button type="button" data-restart>' + esc(t.startOver) + '</button></div>' : '') +
         '<form class="ffr-form" novalidate><div class="ffr-errors" tabindex="-1" hidden></div><div class="step-in">' +
         ids.map(function (bid) { var b = byId[bid]; return '<div class="ffr-b" data-id="' + bid + '" data-type="' + b.type + '">' + blockHtml(b) + '</div>'; }).join('') +
         '</div><div style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden" aria-hidden="true"><label>Leave this empty<input type="text" name="ffr_hp" tabindex="-1" autocomplete="off"></label></div>' +
         '<div class="ffr-nav">' + (step > 0 ? '<button type="button" class="ffr-btn ghost" data-back>' + UI.icon('back') + esc(t.back) + '</button>' : '') +
         '<button type="submit" class="ffr-btn">' + esc(last ? (s.button || t.submit) : t.next) + (last ? '' : UI.icon('arrow')) + '</button>' +
-        (focus && !last ? '<span class="ffr-hint">' + esc(t.enter) + '</span>' : '') + '</div></form>' + foot;
+        (focus && !last ? '<span class="ffr-hint">' + esc(t.enter) + '</span>' : '') +
+        (canLater ? '<button type="button" class="ffr-later" data-later>' + UI.icon('clock') + esc(t.later) + '</button>' : '') + '</div><div class="ffr-saved" data-saved tabindex="-1" hidden></div></form>' + foot;
+      if (dir) { resumed = false; opts.draftGone = false; }
       ids.forEach(function (bid) {
         var b = byId[bid];
         if (b.type === 'file') drawFiles(b);
@@ -308,8 +326,8 @@
     function refresh() {
       var vis = FF.visible(blocks, answers);
       root.querySelectorAll('.ffr-b').forEach(function (el) { el.hidden = !vis[el.getAttribute('data-id')]; });
-      root.querySelectorAll('[data-pipe]').forEach(function (el) { el.textContent = FF.pipe(el.getAttribute('data-pipe'), blocks, answers); });
-      root.querySelectorAll('[data-pipe-rich]').forEach(function (el) { el.innerHTML = FF.richText(FF.pipe(el.getAttribute('data-pipe-rich'), blocks, answers)); });
+      root.querySelectorAll('[data-pipe]').forEach(function (el) { el.textContent = pipe(el.getAttribute('data-pipe')); });
+      root.querySelectorAll('[data-pipe-rich]').forEach(function (el) { el.innerHTML = FF.richText(pipe(el.getAttribute('data-pipe-rich'))); });
       var sc = FF.score(blocks, answers, vis), calc = FF.calc(blocks, answers, sc.got);
       Object.keys(calc).forEach(function (k) {
         answers[k] = calc[k];
@@ -337,6 +355,7 @@
     }
     function touched(bid) {
       if (!started) { started = true; }
+      var nowT = Date.now(); if (byId[bid] && FF.isAsked(byId[bid])) times[bid] = (times[bid] || 0) + Math.min(nowT - lastT, 120000); lastT = nowT;
       if (bid in inputIndex && inputIndex[bid] > reached) reached = inputIndex[bid];
       progress();
       save();
@@ -381,7 +400,7 @@
       if (!box) return;
       if (keys.length > 1 || (keys.length && !focus)) {
         box.hidden = false;
-        box.innerHTML = '<h2>' + esc(t.fix) + '</h2><ul>' + keys.map(function (bid) { return '<li><a href="#q-' + bid + '" data-jump="' + bid + '">' + esc(FF.pipe(byId[bid].label, blocks, answers) || byId[bid].key) + '</a>: ' + esc(errText(byId[bid], errs[bid])) + '</li>'; }).join('') + '</ul>';
+        box.innerHTML = '<h2>' + esc(t.fix) + '</h2><ul>' + keys.map(function (bid) { return '<li><a href="#q-' + bid + '" data-jump="' + bid + '">' + esc(pipe(byId[bid].label) || byId[bid].key) + '</a>: ' + esc(errText(byId[bid], errs[bid])) + '</li>'; }).join('') + '</ul>';
         box.focus();
       } else {
         box.hidden = true;
@@ -451,12 +470,12 @@
     function addFiles(b, files) {
       var max = b.props.max_files || 1, have = answers[b.id] || [];
       Array.prototype.slice.call(files || []).slice(0, Math.max(0, max - have.length)).forEach(function (file) {
-        if (file.size > 10 * 1048576) { UI.toast('“' + file.name + '” is over 10 MB.', 'error'); return; }
+        if (file.size > 10 * 1048576) { UI.toast(t.big.replace('{name}', file.name), 'error'); return; }
         if (!opts.upload) { answers[b.id] = (answers[b.id] || []).concat([{ key: 'preview' + FF.uid(6), name: file.name, size: file.size }]); drawFiles(b); touched(b.id); return; }
         uploading++; drawFiles(b);
         opts.upload(file, b.id).then(function (r) {
           uploading--; answers[b.id] = (answers[b.id] || []).concat([r.file]); drawFiles(b); touched(b.id);
-        }, function (e) { uploading--; drawFiles(b); UI.toast(e.message || 'Upload failed', 'error'); });
+        }, function (e) { uploading--; drawFiles(b); UI.toast(e.message || t.fail, 'error'); });
       });
     }
 
@@ -506,7 +525,8 @@
     }
     function send() {
       var btn = root.querySelector('.ffr-nav [type=submit]'), hp = root.querySelector('[name=ffr_hp]');
-      var meta = { ms: Date.now() - t0, hp: hp ? hp.value : '', device: innerWidth < 700 ? 'phone' : innerWidth < 1100 ? 'tablet' : 'desktop', lang: s.lang || 'en', embed: !!opts.embed };
+      var meta = { ms: Date.now() - t0, hp: hp ? hp.value : '', device: innerWidth < 700 ? 'phone' : innerWidth < 1100 ? 'tablet' : 'desktop', lang: s.lang || 'en', embed: !!opts.embed, draft: draftCode, resumed: !!opts.draft, times: {} };
+      Object.keys(times).forEach(function (k) { meta.times[k] = Math.max(1, Math.round(times[k] / 1000)); });
       if (btn) { btn.disabled = true; btn.textContent = t.sending; }
       var done = opts.onSubmit ? opts.onSubmit(clean(), meta) : Promise.resolve(local());
       return Promise.resolve(done).then(function (r) {
@@ -521,43 +541,102 @@
           all.forEach(function (st, i) { if (idx < 0 && st.indexOf(first) >= 0) idx = i; });
           if (idx >= 0 && idx !== step) { step = idx; anchor = all[idx][all[idx].length - 1]; showStep(1); }
           showErrors(res.errors);
-        } else UI.toast((e && e.message) || 'That didn\'t send. Please try again.', 'error');
+        } else UI.toast((e && e.message) || t.fail, 'error');
       });
     }
     function local() {   // preview and templates: work out the ending here
-      var vis = FF.visible(blocks, answers), sc = FF.score(blocks, answers, vis), endings = s.endings || [], chosen = endings[0];
-      if (s.quiz && sc.max) {
-        var scored = endings.filter(function (e) { return e.min_score != null; }).sort(function (a, b) { return b.min_score - a.min_score; });
-        chosen = scored.filter(function (e) { return sc.got >= e.min_score; })[0] || endings.filter(function (e) { return e.min_score == null; })[0] || chosen;
-      }
+      var vis = FF.visible(blocks, answers), sc = FF.score(blocks, answers, vis), quiz = !!(s.quiz && sc.max), seen = {};
+      blocks.forEach(function (b) { if (vis[b.id] && FF.isInput(b)) seen[b.id] = answers[b.id]; });
+      var chosen = FF.pickEnding(s, sc.got, quiz, blocks, seen);
       return { ending: chosen || { title: t.thanks, text: '' }, score: s.quiz && s.show_score && sc.max ? sc : null };
     }
     function ending(r) {
       var e = r.ending || { title: t.thanks, text: '' }, score = r.score;
       var extra = score ? { score: String(score.got) } : {};
-      var body = root.querySelector('.ffr-in');
+      var body = root.querySelector('.ffr-in'), look = e.look || 'tick';
+      // {field} works inside an ending's address too, safely encoded
+      var fill = function (u) { return String(u || '').replace(/\{([a-z0-9_]+)\}/g, function (all, k) { var v = pipe(all, extra); return v === all || v === '___' ? '' : encodeURIComponent(v); }); };
+      var redirect = fill(e.redirect), url = fill(e.url);
+      lastDone = r;
       body.innerHTML = (s.progress !== false ? '<div class="ffr-progress"><i style="width:100%"></i></div>' : '') +
-        '<div class="ffr-end" role="status"><div class="tick">' + UI.icon('check') + '</div>' +
+        '<div class="ffr-end look-' + look + '" role="status">' + (look === 'plain' ? '' : '<div class="tick" aria-hidden="true">' + (look === 'star' ? STAR : UI.icon(look === 'heart' ? 'heart' : 'check')) + '</div>') +
         (score ? '<div class="ffr-score">' + score.got + '<small>/ ' + score.max + ' · ' + esc(t.score) + '</small></div>' : '') +
-        '<h2 tabindex="-1">' + esc(FF.pipe(e.title, blocks, answers, extra)) + '</h2>' + (e.text ? '<p>' + FF.richText(FF.pipe(e.text, blocks, answers, extra)) + '</p>' : '') +
-        (e.redirect && mode === 'live' ? '<p class="ffr-hint">' + esc(t.redirect) + ' <a href="' + esc(e.redirect) + '" rel="noopener nofollow">' + esc(e.redirect) + '</a></p>' : '') +
-        (mode === 'live' && s.public_results && s.results_on_end && form.slug ? '<p class="ffr-live"><a class="ffr-btn ghost" href="' + esc(location.origin + location.pathname + '#r/' + form.slug) + '"' + (opts.embed ? ' target="_blank" rel="noopener"' : '') + '>' + UI.icon('chart') + esc(t.seeResults) + '</a></p>' : '') +
-        (mode !== 'live' ? '<p><button type="button" class="ffr-btn ghost" data-again>' + UI.icon('refresh') + 'Fill it again</button></p>' : '') + '</div>' + foot;
+        '<h2 tabindex="-1">' + esc(pipe(e.title, extra)) + '</h2>' + (e.text ? '<p>' + FF.richText(pipe(e.text, extra)) + '</p>' : '') +
+        (e.event && e.event.date ? '<p class="ffr-when">' + UI.icon('date') + '<span><b>' + esc(pipe(e.event.title || form.title, extra)) + '</b>' + esc(eventText(e.event)) + '</span></p>' : '') +
+        (redirect && mode === 'live' ? '<p class="ffr-hint">' + esc(t.redirect) + ' <a href="' + esc(redirect) + '" rel="noopener nofollow">' + esc(redirect) + '</a></p>' : '') +
+        '<div class="ffr-end-acts">' +
+        (url && e.button ? '<a class="ffr-btn" href="' + esc(url) + '" target="_blank" rel="noopener nofollow">' + esc(pipe(e.button, extra)) + UI.icon('arrow') + '</a>' : '') +
+        (e.event && e.event.date ? '<button type="button" class="ffr-btn ghost" data-cal>' + UI.icon('date') + esc(t.cal) + '</button>' : '') +
+        (s.receipt ? '<button type="button" class="ffr-btn ghost" data-print>' + UI.icon('download') + esc(t.print) + '</button>' : '') +
+        (mode === 'live' && s.public_results && s.results_on_end && form.slug ? '<a class="ffr-btn ghost" href="' + esc(location.origin + location.pathname + '#r/' + form.slug) + '"' + (opts.embed ? ' target="_blank" rel="noopener"' : '') + '>' + UI.icon('chart') + esc(t.seeResults) + '</a>' : '') +
+        (mode !== 'live' ? '<button type="button" class="ffr-btn ghost" data-again>' + UI.icon('refresh') + 'Fill it again</button>' : '') + '</div>' +
+        (s.receipt && r.ref ? '<p class="ffr-hint ffr-ref">' + esc(t.ref) + ' <b>' + esc(r.ref) + '</b></p>' : '') + '</div>' + foot;
+      if (look === 'party') party(body.querySelector('.ffr-end'));
       var h = body.querySelector('h2'); if (h) h.focus({ preventScroll: true });
-      if (e.redirect && mode === 'live') timers.push(setTimeout(function () { (window.top || window).location.href = e.redirect; }, 3500));
+      if (redirect && mode === 'live') timers.push(setTimeout(function () { (window.top || window).location.href = redirect; }, 3500));
       if (opts.onDone) opts.onDone(r);
       sizePost();
+    }
+
+    var lastDone = null;
+    function eventText(ev) {
+      var d = ev.date.split('-').map(Number), tm = (ev.time || '').split(':').map(Number), at = new Date(d[0], d[1] - 1, d[2], tm[0] || 0, tm[1] || 0), o = { weekday: 'long', day: 'numeric', month: 'long' };
+      if (ev.time) { o.hour = 'numeric'; o.minute = '2-digit'; }
+      return at.toLocaleString(s.lang || 'en', o) + (ev.place ? ' · ' + ev.place : '');
+    }
+    function party(el) {   // a short burst of paper in the form's colour, once
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches || !el.animate) return;
+      var box = document.createElement('div'); box.className = 'ffr-party'; box.setAttribute('aria-hidden', 'true'); el.appendChild(box);
+      for (var i = 0; i < 34; i++) {
+        var p = document.createElement('i'), a = Math.PI * (0.08 + 0.84 * Math.random()), v = 90 + Math.random() * 190;
+        p.style.background = [accent, '#0a0a0a', '#f2b01e', '#ffffff'][i % 4]; box.appendChild(p);
+        p.animate([{ transform: 'translate(0,0) rotate(0)', opacity: 1 }, { transform: 'translate(' + Math.cos(a) * v + 'px,' + -Math.sin(a) * v + 'px) rotate(200deg)', opacity: 1, offset: .45, easing: 'ease-in' },
+          { transform: 'translate(' + Math.cos(a) * v * 1.3 + 'px,' + (120 + Math.random() * 90) + 'px) rotate(620deg)', opacity: 0 }], { duration: 1500 + Math.random() * 800, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'forwards' });
+      }
+      timers.push(setTimeout(function () { box.remove(); }, 2600));
+    }
+    function receipt() {
+      var vis = FF.visible(blocks, answers), done = lastDone || {}, when = new Date(done.sent || Date.now());
+      FF.printAnswer({
+        title: form.title || '', accent: accent, lang: s.lang, foot: s.badge === false ? '' : t.made,
+        sub: t.sentOn + ' ' + when.toLocaleString(s.lang || 'en', { dateStyle: 'long', timeStyle: 'short' }) + (done.ref ? ' · ' + t.ref + ' ' + done.ref : ''),
+        rows: blocks.filter(function (b) { return FF.isInput(b) && b.type !== 'hidden' && vis[b.id] && !FF.isEmpty(answers[b.id]); }).map(function (b) {
+          var v = answers[b.id];
+          return [pipe(b.label || b.key), b.type === 'signature' && v.kind === 'type' ? v.name : FF.display(b, v, t), b.type === 'signature' && v.kind === 'draw' ? v.data : ''];
+        })
+      });
+    }
+    /* finish later: lock the answers here, keep them on the server, hand the person the only key (the link) */
+    function later(btn) {
+      var box = root.querySelector('[data-saved]'), old = btn.innerHTML;
+      btn.disabled = true; btn.textContent = t.saving;
+      var again = function () { btn.disabled = false; btn.innerHTML = old; };
+      opts.onLater({ answers: answers, anchor: anchor }, draftCode).then(function (r) {
+        again(); draftCode = r.code; save();
+        box.hidden = false;
+        box.innerHTML = '<h2>' + esc(t.laterT) + '</h2><p>' + esc(t.laterP.replace('{n}', r.days)) + '</p><input type="text" readonly value="' + esc(r.url) + '" aria-label="' + esc(t.laterT) + '"><div class="ffr-end-acts">' +
+          '<button type="button" class="ffr-btn" data-copylater>' + UI.icon('copy') + esc(t.copy) + '</button>' +
+          '<a class="ffr-btn ghost" href="mailto:?subject=' + encodeURIComponent(form.title || '') + '&amp;body=' + encodeURIComponent(r.url) + '">' + UI.icon('mail') + esc(t.mail) + '</a>' +
+          '<button type="button" class="ffr-btn ghost" data-hidelater>' + esc(t.back2) + '</button></div>';
+        box.focus(); box.scrollIntoView({ block: 'nearest' }); sizePost();
+      }, function (e) { again(); UI.toast((e && e.message) || t.fail, 'error'); });
     }
 
     /* ---------------- events */
     function onClick(e) {
       var el = e.target;
+      var lt = el.closest('[data-later]'); if (lt) { e.preventDefault(); later(lt); return; }
+      var cl = el.closest('[data-copylater]');
+      if (cl) { e.preventDefault(); FF.copy(root.querySelector('[data-saved] input').value, t.copied); return; }
+      if (el.closest('[data-hidelater]')) { e.preventDefault(); root.querySelector('[data-saved]').hidden = true; sizePost(); return; }
+      if (el.closest('[data-print]')) { e.preventDefault(); receipt(); return; }
+      if (el.closest('[data-cal]')) { e.preventDefault(); var ev = Object.assign({}, lastDone.ending.event); ev.title = pipe(ev.title || form.title); FF.calendar(ev); return; }
       if (el.closest('[data-back]')) { e.preventDefault(); back(); return; }
       if (el.closest('[data-restart]')) {
-        e.preventDefault(); answers = {}; restored = false; try { localStorage.removeItem(draftKey); } catch (x) {}
+        e.preventDefault(); answers = {}; restored = resumed = false; opts.draftGone = false; draftCode = null; try { localStorage.removeItem(draftKey); } catch (x) {}
         if (opts.onRestart) opts.onRestart(); step = 0; anchor = null; showStep(1); return;
       }
-      if (el.closest('[data-again]')) { e.preventDefault(); answers = {}; finished = false; step = 0; anchor = null; t0 = Date.now(); showStep(1); return; }
+      if (el.closest('[data-again]')) { e.preventDefault(); answers = {}; finished = false; step = 0; anchor = null; t0 = lastT = Date.now(); times = {}; showStep(1); return; }
       if (el.closest('[data-report]')) { e.preventDefault(); if (opts.onReport) opts.onReport(); return; }
       if (el.closest('[data-paylink]') && opts.onPayOpen) opts.onPayOpen();
       var j = el.closest('[data-jump]');

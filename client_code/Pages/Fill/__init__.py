@@ -34,7 +34,7 @@ class Fill(FillTemplate):
         form: dict = d["form"]
         self._slug = form["slug"]
         self.view.visible = True
-        self.view.show_public(form, bool(d.get("preview")), bool(flags.embed), self._report)
+        self.view.show_public(form, bool(d.get("preview")), bool(flags.embed), self._report, d.get("ticket"))
 
     def _report(self):
         from ...Dialogs.ReportForm import ReportForm
