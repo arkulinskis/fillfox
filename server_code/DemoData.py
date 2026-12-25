@@ -9,6 +9,7 @@ forms as read-only "Examples" and can copy them into their account.
 import datetime as dt
 import random
 
+import anvil.tables as tables
 from anvil.tables import app_tables
 
 from . import common as C
@@ -212,13 +213,26 @@ def _answers(blocks, rnd, i):
 
 
 def state():
-    return C.get_setting("demo", "never")  # "never" | "loaded" | "removed"
+    return C.get_setting("demo", "never")  # "never" | "loading" | "loaded" | "removed"
+
+
+@tables.in_transaction
+def _claim():
+    """True for exactly one caller: two first visitors at once used to delete each other's half-loaded examples."""
+    if state() != "never":
+        return False
+    C.set_setting("demo", "loading")
+    return True
 
 
 def ensure_loaded():
     """Call from the app's main data callables: loads the demo once, unless an admin removed it."""
-    if state() == "never":
-        load()
+    if state() == "never" and _claim():
+        try:
+            load()
+        except Exception:
+            C.set_setting("demo", "never")   # the next visit tries again
+            raise
 
 
 def build_form(spec, owner, rnd, is_demo=True, slug=None):

@@ -102,15 +102,15 @@
     const ok = await signUp('Smoke Tester', 'smoke' + Date.now() + '@example.com', 'Ff-' + Math.random().toString(36).slice(2) + '-Kq7');
     if (!ok) throw new Error('sign-up failed');
     await open('#forms', /Your forms/);
-    await until(() => $$('.fm-card').length, 'example forms', 20000);
-    const demo = $$('.fm-card').find((c) => /Example/.test(c.innerText));
+    await until(() => $$('.fm-row').length, 'example forms', 20000);
+    const demo = $$('.fm-row').find((c) => /Example/.test(c.innerText));
     const demoHref = demo && demo.querySelector('a.fm-title').getAttribute('href');
     const demoId = demoHref && demoHref.split('/')[1];
     const tryHref = demo && demo.querySelector('a[href^="#f/"]') && demo.querySelector('a[href^="#f/"]').getAttribute('href');
     if (!demoId) throw new Error('no example form on the dashboard');
     await open('#results/' + demoId, /views/);
     if (!$$('.rs-q').length) bad.push('#results: no summary cards');
-    for (const t of ['answers', 'dropoff', 'unfinished']) await open('#results/' + demoId + '/' + t, /views/);
+    for (const t of ['answers', 'dropoff', 'compare', 'unfinished']) await open('#results/' + demoId + '/' + t, /views/);
     await open('#results/' + demoId + '/answers', /answer/);
     const row = $('.rs-tr');
     if (row) {
@@ -134,7 +134,7 @@
     await sleep(800);
     check("#edit/" + formId, /Publish|Share/);
     if (!$$('.ed-b').length) bad.push('#edit: no blocks after pasting questions');
-    for (const t of ['design', 'settings', 'share']) {
+    for (const t of ['path', 'design', 'settings', 'share']) {
       window.UI_EDITOR_READY = false;
       await open("#edit/" + formId + "/" + t, /Publish|Share/, editorReady);
     }
