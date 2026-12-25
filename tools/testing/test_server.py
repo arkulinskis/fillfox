@@ -64,6 +64,18 @@ def bad(r, msg=""):
     return r
 
 
+def proof(slug, token, age=60):
+    """What the browser sends: the form's ticket (opened `age` seconds ago) with the sum solved for this visit."""
+    import hashlib
+    import time
+    G = M["Guard"]
+    stamp = "%d.%s" % (int(time.time()) - age, "abcd1234")
+    sig, n = G._sign(slug, stamp), 0
+    while G.zero_bits(hashlib.sha256(("%s:%s:%d" % (sig, token, n)).encode()).digest()) < G.BITS:
+        n += 1
+    return {"t": stamp, "sig": sig, "n": n}
+
+
 def person(email, name=None, **kw):
     return T.users.add_row(email=email, enabled=True, signed_up=now, display_name=name, **kw)
 
@@ -212,11 +224,13 @@ good = {"qname": "Zed", "qmail": "zed@example.com", "qcap": "ob", "qppl": 3, "qf
 r = call("submit_response", slug, tok, {"qname": "", "qmail": "nope", "qcap": "zz"}, {"ms": 5000})
 assert r["ok"] is False and r["errors"] == {"qname": "required", "qmail": "email", "qcap": "option"}
 assert call("submit_response", slug, tok, good, {"ms": 200})["ok"] is False, "too fast = bot"
-hp = call("submit_response", slug, "h" * 20, good, {"ms": 5000, "hp": "spam"})
-assert hp["ok"] and T.responses.get(token="h" * 20) is None, "the honeypot pretends to succeed and stores nothing"
+hp = call("submit_response", slug, "h" * 20, dict(good, qfile=None), {"ms": 5000, "hp": "spam"})
+hrow = T.responses.get(token="h" * 20)
+assert hp["ok"] and hrow["status"] == "spam" and set(hrow["meta"]["why"]) == {"proof", "trap"} and not f["responses_n"], "a bot's answer lands in the Spam folder"
+hrow.delete()
 anvil.http.REPLIES["https://hooks.example.com"] = {"ok": True}
 anvil.http.CALLS[:] = []
-done = ok(call("submit_response", slug, tok, good, {"ms": 9000, "device": "phone"}))
+done = ok(call("submit_response", slug, tok, good, {"proof": proof(slug, tok), "ms": 9000, "device": "phone"}))
 assert done["ending"]["title"] == "Great {name}" and done["score"] == {"got": 1, "max": 1}
 row = T.responses.get(token=tok)
 assert row["status"] == "complete" and row["answers"]["qtot"] == 65 and "qelse" not in row["answers"], "calc recomputed on the server, hidden answers dropped"
@@ -227,7 +241,7 @@ assert hook["url"] == "https://hooks.example.com/x" and hook["headers"]["X-Fillf
 assert '"name": "Zed"' in hook["data"] and f["webhook_log"][-1]["ok"]
 mails = [m["to"] for m in anvil.email.OUTBOX]
 assert "ana@example.com" in mails and "zed@example.com" in mails, "owner notified, respondent got a copy"
-bad(call("submit_response", slug, tok, good, {"ms": 9000}), "the same visit can't send twice")
+bad(call("submit_response", slug, tok, good, {"proof": proof(slug, tok), "ms": 9000}), "the same visit can't send twice")
 other = "o" * 20
 bad(call("submit_response", slug, other, dict(good, qfile=[up]), {"ms": 9000}), "files from another visit are refused")
 served = M["Fill"].serve_file(key=up["key"])
@@ -275,7 +289,7 @@ call("get_results", fid)
 assert T.responses.get(token=t2) is None, "answers older than the retention period are deleted"
 as_user(None)
 t3 = "s" * 20
-ok(call("submit_response", slug, t3, dict(good, qfile=None), {"ms": 9000}))
+ok(call("submit_response", slug, t3, dict(good, qfile=None), {"proof": proof(slug, t3), "ms": 9000}))
 r2 = call("get_public_form", slug)
 assert r2["closed"] and "taking answers" in r2["message"], "the answer limit closes the form"
 
@@ -322,7 +336,7 @@ r = call("submit_response", pslug, ptok, {"pmail": "kim@example.com", "ptick": "
 assert r["errors"] == {"ppay": "payment_choice"}, "an option without a Stripe link can't be paid"
 r = call("submit_response", pslug, ptok, {"pmail": "kim@example.com", "ptick": "oa"}, {"ms": 5000})
 assert r["errors"] == {"ppay": "payment"}, "required payment needs the tick"
-ok(call("submit_response", pslug, ptok, {"pmail": "kim@example.com", "ptick": "oa", "ppay": {"confirmed": True, "ref": "forged"}}, {"ms": 5000}))
+ok(call("submit_response", pslug, ptok, {"pmail": "kim@example.com", "ptick": "oa", "ppay": {"confirmed": True, "ref": "forged"}}, {"ms": 5000, "proof": proof(pslug, ptok)}))
 row = T.responses.get(token=ptok)
 assert row["answers"]["ppay"] == {"confirmed": True, "link": "https://buy.stripe.com/test_std", "ref": ptok}, "the server sets the link and the reference"
 # Stripe's signed webhook
@@ -432,8 +446,55 @@ if "legal_server" in M:
 
 # ---------------------------------------------------------------------------------- every callable is covered by a permission check
 # A callable that changes data without require_user / a C.require_* check is a security hole. List the public ones here.
+# ---------------------------------------------------------------------------------- new dawn: endings, drafts, spam, compare
+as_user(ana)
+nb = [{"type": "yesno", "id": "come", "label": "Coming?"}, {"type": "rating", "id": "rate1", "label": "Rate", "props": {"max": 5}},
+      {"type": "short", "id": "name1", "label": "Name", "key": "name"}]
+ns = {"endings": [{"title": "Default", "redirect": "https://{name}.evil.com/x"}, {"title": "See you!", "button": "Map", "url": "https://maps.example.com/?n={name}", "look": "party",
+      "logic": {"rules": [{"q": "come", "op": "eq", "v": "yes"}, {"q": "gone", "op": "answered"}]}, "event": {"title": "Party", "date": "2027-01-02", "time": "18:30"}}], "hide_badge": True}
+nf = ok(call("create_form", "Party", nb, ns))["id"]
+row = T.forms.get_by_id(nf)
+e0, e1 = row["settings"]["endings"]
+assert e0["redirect"] == "" and e1["url"].endswith("{name}") and len(e1["logic"]["rules"]) == 1 and e1["event"]["minutes"] == 60, "answers never in a link's site name"
+ok(call("save_form", nf, "Party", nb, ns))
+assert row["settings"]["hide_badge"] is False, "the badge stays while payments are off"
+ok(call("set_status", nf, "live"))
+as_user(None)
+pub = call("get_public_form", row["slug"])
+assert pub["form"]["settings"]["badge"] is True and pub["ticket"]["bits"] == M["Guard"].BITS
+draft = ok(call("save_draft", row["slug"], "aGVsbG8=.d29ybGQ="))["code"]
+assert call("get_draft", row["slug"], draft)["blob"].startswith("aGV") and not call("get_draft", slug, draft)["ok"], "a draft opens only on its own form"
+bad(call("save_draft", row["slug"], "<script>"))
+for i in range(24):
+    tk = "visit%015d" % i
+    yes = i % 2 == 0
+    anvil.server.session.use("v%d" % i)
+    r = ok(call("submit_response", row["slug"], tk, {"come": "yes" if yes else "no", "rate1": 5 if yes else 1 + i % 3, "name1": "Person %d" % i},
+                {"ms": 9000, "proof": proof(row["slug"], tk), "draft": draft if i == 0 else None, "times": {"come": 4, "rate1": 9, "zzz": 3}, "device": "phone"}))
+    assert r["ending"]["title"] == ("See you!" if yes else "Default") and len(r["ref"]) == 8
+assert not call("get_draft", row["slug"], draft)["ok"], "a sent form deletes its draft"
+assert row["responses_n"] == 24
+anvil.server.session.use("bot")
+ok(call("submit_response", row["slug"], "b" * 20, {"come": "yes", "name1": "Buy"}, {"ms": 9000}))
+assert row["responses_n"] == 24 and row["starts"] == 24, "spam stays out of the numbers"
+as_user(ana)
+res = call("get_results", nf)
+assert len(res["spam"]) == 1 and res["spam"][0]["why"] == ["proof"] and len(res["responses"]) == 24
+ok(call("set_spam", nf, res["spam"][0]["id"], False))
+assert row["responses_n"] == 25
+ok(call("set_spam", nf, res["spam"][0]["id"], True))
+assert row["responses_n"] == 24 and row["starts"] == 24
+ins = ok(call("get_insights", nf, {"by": "answer", "q": "come", "v": "yes"}, {"by": "rest"}, -300))
+assert ins["a"]["n"] == 12 and ins["b"]["n"] == 12 and ins["cards"][0]["id"] == "rate1" and ins["cards"][0]["sure"] == "real", ins["cards"]
+assert ins["rhythm"]["times"][0]["v"] == "9 s" and sum(w["n"] for w in ins["rhythm"]["weeks"]) == 24
+as_user(bob)
+assert denied("get_insights", nf) and denied("set_spam", nf, res["responses"][0]["id"], True)
+for lang, label in (("fr", "Votre mot de passe"), ("es", "Tu contraseña"), ("de", "Ihr Passwort"), ("pt", "A sua palavra-passe"), ("lv", "Tava parole")):
+    assert L.safety_problems("x", [{"type": "short", "label": label}], {"lang": lang}), label
+assert not L.safety_problems("Prise de parole", [{"type": "short", "label": "Votre temps de parole"}], {"lang": "fr"})
+
 PUBLIC = {"log_client_error", "session_ping", "get_me", "submit_feedback", "legal_state", "legal_accept", "get_public_form", "fill_progress", "upload_file",
-          "submit_response", "report_form", "get_live_results"}
+          "submit_response", "report_form", "get_live_results", "save_draft", "get_draft", "lifetime_status", "lifetime_confirm",}
 for name, (f, need) in sorted(anvil.server.CALLABLES.items()):
     if name in PUBLIC:
         continue

@@ -15,6 +15,8 @@ from anvil.tables import app_tables
 from . import common as C
 from . import Logic as L
 from . import Forms
+from . import Guard
+from . import Drafts
 
 FILE_TYPES = {"pdf", "png", "jpg", "jpeg", "gif", "webp", "heic", "txt", "csv", "doc", "docx", "xls", "xlsx", "ppt",
               "pptx", "odt", "ods", "zip", "mp3", "m4a", "wav", "mp4", "mov", "svg", "md", "rtf", "json"}
@@ -37,6 +39,7 @@ def public_view(f):
     for k in ("webhook", "webhook_secret", "notify", "copy_to_respondent", "retention_days", "stripe_secret"):
         s.pop(k, None)
     endings = s.get("endings") or []
+    s["badge"] = not (s.pop("hide_badge", False) and Forms.badge_off_allowed(f))
     return {"id": f.get_id(), "slug": f["slug"], "title": f["title"], "blocks": L.public_blocks(f["blocks"] or []),
             "settings": s, "endings": endings, "demo": bool(f["is_demo"])}
 
@@ -58,7 +61,7 @@ def get_public_form(slug, preview=False):
                 "This form isn't taking answers right now."}
     if not preview:
         f["views"] = (f["views"] or 0) + 1
-    return C.ok(form=public_view(f), preview=bool(preview and role), role=role)
+    return C.ok(form=public_view(f), preview=bool(preview and role), role=role, ticket=Guard.ticket(f["slug"]))
 
 
 def _response_for(f, token, create=True):
@@ -79,7 +82,7 @@ def fill_progress(slug, token, reached, answers=None):
     if C.rate_limited("progress", 240, 3600):
         return {"ok": False}
     r = _response_for(f, token)
-    if r["status"] == "complete":
+    if r["status"] != "partial":
         return {"ok": True}
     r["reached"] = max(r["reached"] or 0, int(L._num(reached, 0, 0, 1000)))
     if (f["settings"] or {}).get("save_partial") and isinstance(answers, dict):
@@ -131,20 +134,6 @@ def serve_file(key=None, **kw):
         "Content-Disposition": 'attachment; filename="%s"' % re.sub(r'[^\w.\- ]', "_", row["name"] or "file")})
 
 
-def pick_ending(settings, got, has_quiz):
-    endings = settings.get("endings") or []
-    chosen = endings[0] if endings else {"title": "Thank you!", "text": ""}
-    if has_quiz:
-        scored = sorted([e for e in endings if e.get("min_score") is not None], key=lambda e: -e["min_score"])
-        for e in scored:
-            if got >= e["min_score"]:
-                return e
-        unscored = [e for e in endings if e.get("min_score") is None]
-        if unscored:
-            return unscored[0]
-    return chosen
-
-
 @anvil.server.callable
 def submit_response(slug, token, answers, meta=None):
     f, token = _form_by_slug(slug), _token(token)
@@ -156,8 +145,6 @@ def submit_response(slug, token, answers, meta=None):
     if not open_:
         return C.fail((f["settings"] or {}).get("closed_message") or "This form isn't taking answers right now.")
     meta = meta if isinstance(meta, dict) else {}
-    if meta.get("hp"):   # the hidden honeypot field only bots fill in
-        return C.ok(ending={"title": "Thank you!", "text": ""}, score=None)
     if L._num(meta.get("ms"), 0) < 1500:
         return C.fail("That was very fast. Please check your answers and send again.")
     if C.rate_limited("submit_" + f["slug"], 6, 600) or C.rate_limited("submit", 30, 3600):
@@ -177,19 +164,38 @@ def submit_response(slug, token, answers, meta=None):
         if b["type"] == "payment" and isinstance(clean.get(b["id"]), dict):
             clean[b["id"]]["ref"] = token
     r = _response_for(f, token)
-    if r["status"] == "complete":
+    if r["status"] != "partial":
         return C.fail("These answers were already sent.")
+    why = Guard.judge(f, token, blocks, clean, meta)
     total_inputs = len([b for b in blocks if b["type"] in L.INPUTS])
-    r.update(status="complete", answers=clean, score=got if has_quiz else None, reached=max(r["reached"] or 0, total_inputs),
+    r.update(status="spam" if why else "complete", answers=clean, score=got if has_quiz else None, reached=max(r["reached"] or 0, total_inputs),
              submitted=C.now(), meta={"seconds": int(L._num(meta.get("ms"), 0) / 1000), "device": C.text(meta.get("device"), 12),
-                                      "lang": C.text(meta.get("lang"), 8), "embed": bool(meta.get("embed"))})
-    f.update(responses_n=(f["responses_n"] or 0) + 1, last_response=C.now())
+                                      "lang": C.text(meta.get("lang"), 8), "embed": bool(meta.get("embed")),
+                                      "times": _times(meta.get("times"), blocks), "why": why})
+    if why:   # out of the numbers, but never lost: Results -> Spam shows it and can move it back
+        f["starts"] = max(0, (f["starts"] or 0) - 1)
+    else:
+        f.update(responses_n=(f["responses_n"] or 0) + 1, last_response=C.now())
     for row in app_tables.files.search(form=f, token=token):
         row["response"] = r
-    ending = pick_ending(s, got, has_quiz)
-    _after_submit(f, r, clean)
+    ending = L.pick_ending(s, got, has_quiz, blocks, clean)
+    Drafts.forget(f, meta.get("draft"))
+    if not why:
+        _after_submit(f, r, clean)
     return C.ok(ending=ending, score=({"got": got, "max": best} if has_quiz and s.get("show_score") else None),
-                answers=clean)
+                answers=clean, ref=receipt_ref(token), sent=C.iso(r["submitted"]))
+
+
+def receipt_ref(token):
+    """A short reference both sides can quote (the visit token itself stays secret)."""
+    return hashlib.sha256(("receipt:" + (token or "")).encode()).hexdigest()[:8].upper()
+
+
+def _times(raw, blocks):
+    """Seconds spent on each question, from the browser: {block id: 0..1800}."""
+    ids = {b["id"] for b in blocks if b["type"] in L.INPUTS}
+    raw = raw if isinstance(raw, dict) else {}
+    return {k: int(L._num(v, 0, 0, 1800)) for k, v in raw.items() if k in ids}
 
 
 def payload(f, r):

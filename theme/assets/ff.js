@@ -118,6 +118,18 @@
     });
     return seen;
   };
+  /* The ending someone sees (same rules as Logic.pick_ending). vals = answers to visible questions. */
+  FF.pickEnding = function (s, got, quiz, blocks, vals) {
+    var endings = s.endings || [], byId = {};
+    blocks.forEach(function (b) { byId[b.id] = b; });
+    var ruled = function (e) { return e.logic && e.logic.rules && e.logic.rules.length; };
+    var enough = endings.filter(function (e) { return !quiz || e.min_score == null || got >= e.min_score; });
+    var hit = enough.filter(function (e) { return ruled(e) && FF.passes(e, byId, vals); })[0];
+    if (hit) return hit;
+    var plain = enough.filter(function (e) { return !ruled(e); });
+    if (quiz) plain = plain.filter(function (e) { return e.min_score != null; }).sort(function (a, b) { return b.min_score - a.min_score; }).concat(plain.filter(function (e) { return e.min_score == null; }));
+    return plain[0] || endings[0] || null;
+  };
   FF.ruleText = function (b, blocks) {
     var lg = b.logic; if (!lg || !lg.rules || !lg.rules.length) return '';
     var byId = {}; blocks.forEach(function (x) { byId[x.id] = x; });
@@ -344,8 +356,18 @@
     [/\bsocial security\b|\bssn\b|\bsocial insurance number\b|\bsin number\b/i, 'social security / insurance numbers'],
     [/\bseed phrase\b|\brecovery phrase\b|\bprivate key\b|\bwallet phrase\b/i, 'wallet recovery phrases'],
     [/\b(verify|confirm|validate) your (account|mailbox|email account|identity)\b|\bmailbox (upgrade|quota)\b|\baccount (suspended|deactivat)/i, 'account-verification wording'],
-    [/\b(log ?in|sign ?in) (to|with) (your )?(microsoft|office ?365|outlook|google|gmail|apple|icloud|paypal|amazon|netflix|bank|desjardins|rbc|td|bmo|scotiabank|cra|irs)\b/i, 'sign-in wording for another company']
+    [/\b(log ?in|sign ?in) (to|with) (your )?(microsoft|office ?365|outlook|google|gmail|apple|icloud|paypal|amazon|netflix|bank|desjardins|rbc|td|bmo|scotiabank|cra|irs)\b/i, 'sign-in wording for another company'],
+    // the same in the other languages forms can speak
+    [/mots? de passe|contrase[nñ]as?|passw[oö]rt|kennwort|palavras?-passe|\bsenhas?\b/i, 'passwords'],
+    [/\b(code|votre) (pin|nip)\b|c[oó]digo pin\b|\bpin[- ](code|nummer|kods?)\b/i, 'PIN codes'],
+    [/num[eé]ro de (la |votre )?carte (de cr[eé]dit|de d[eé]bit|bancaire)|n[uú]mero de (la |tu |su )?tarjeta|kreditkartennummer|kartennummer|n[uú]mero do (seu )?cart[aã]o|(kred[iī]tkartes|bankas kartes|maks[aā]jumu kartes) numur/i, 'payment card numbers'],
+    [/code (de v[eé]rification|[aà] usage unique)|c[oó]digo de (verificaci[oó]n|verifica[cç][aã]o|un solo uso)|best[aä]tigungscode|einmalcode|verifik[aā]cijas kod/i, 'one-time codes'],
+    [/num[eé]ro d['’]assurance sociale|n[uú]mero de (la )?seguridad social|n[uú]mero da seguran[cç]a social|sozialversicherungsnummer/i, 'social security / insurance numbers'],
+    [/phrase de r[eé]cup[eé]ration|frase (semilla|de recuperaci[oó]n|de recupera[cç][aã]o)|wiederherstellungsphrase/i, 'wallet recovery phrases'],
+    [/(v[eé]rifiez|confirmez|validez) votre (compte|identit[eé]|bo[iî]te)|(verifique|confirme|verifica|confirma|valide) (su|tu|sua|a sua) (cuenta|conta|identidad)|(best[aä]tigen|verifizieren) sie ihr (konto|e-mail-konto)|compte (suspendu|d[eé]sactiv)|cuenta suspendida|conta suspensa|konto gesperrt|konts (blo[kķ][eē]ts|aptur[eē]ts)/i, 'account-verification wording']
   ];
+  // "parole" is a password in Latvian but speech in French, so it counts only in Latvian forms
+  var SENSITIVE_LV = [[/(^|[^a-zāčēģīķļņšūž])parol(e|es|i|ē)(?![a-zāčēģīķļņšūž])/i, 'passwords']];
   /* [{level: 'block'|'warn'|'tip', text, id}] */
   FF.doctor = function (form) {
     var out = [], blocks = form.blocks || [], s = form.settings || {};
@@ -355,9 +377,11 @@
       all.push([b.id, [b.label, b.help, b.placeholder].concat((b.options || []).map(function (o) { return o.label; })).join(' ')]);
     });
     var flagged = {};
+    (s.endings || []).forEach(function (e) { all.push(['ending', [e.title, e.text, e.button, (e.event || {}).title, (e.event || {}).place].join(' ')]); });
+    all.push(['ending', s.button || '']);
     all.forEach(function (x) {
-      SENSITIVE.forEach(function (p) {
-        if (p[0].test(x[1]) && !flagged[p[1]]) { flagged[p[1]] = 1; add('block', 'Asks for ' + p[1] + '. Fillfox won\'t publish forms that collect these: it\'s how phishing works.', x[0] === 'title' || x[0] === 'description' ? null : x[0]); }
+      SENSITIVE.concat(s.lang === 'lv' ? SENSITIVE_LV : []).forEach(function (p) {
+        if (p[0].test(x[1]) && !flagged[p[1]]) { flagged[p[1]] = 1; add('block', 'Asks for ' + p[1] + '. Fillfox won\'t publish forms that collect these: it\'s how phishing works.', ['title', 'description', 'ending'].indexOf(x[0]) >= 0 ? null : x[0]); }
       });
     });
     var inputs = blocks.filter(FF.isAsked);
@@ -450,7 +474,9 @@
       blocks.push(b);
     });
     blocks.forEach(function (b) { if (b.logic) b.logic.rules.forEach(function (r) { r.q = map[r.q] || r.q; if (r.optIndex != null) { var tb = blocks.filter(function (x) { return x.id === r.q; })[0]; r.v = tb.options[r.optIndex].id; delete r.optIndex; } }); });
-    return { title: tpl.title, blocks: blocks, settings: JSON.parse(JSON.stringify(tpl.settings || {})) };
+    var settings = JSON.parse(JSON.stringify(tpl.settings || {}));
+    (settings.endings || []).forEach(function (e) { if (e.logic) e.logic.rules.forEach(function (r) { r.q = map[r.q] || r.q; }); });
+    return { title: tpl.title, blocks: blocks, settings: settings };
   };
 
   FF.TEMPLATES = [

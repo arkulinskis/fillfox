@@ -11,6 +11,9 @@ from . import common as C
 from . import Logic as L
 from . import Forms
 from . import Payments
+from . import Drafts
+from . import Fill
+from . import Guard
 
 MAX_ROWS = 5000
 
@@ -44,7 +47,7 @@ def _resp(r, paid=None):
             "paid": (paid or {}).get(r["token"]),
             "reached": r["reached"] or 0, "started": C.iso(r["started"]), "submitted": C.iso(r["submitted"]),
             "seconds": (r["meta"] or {}).get("seconds"), "device": (r["meta"] or {}).get("device"),
-            "demo": bool(r["is_demo"])}
+            "ref": Fill.receipt_ref(r["token"]), "why": (r["meta"] or {}).get("why") or [], "demo": bool(r["is_demo"])}
 
 
 @anvil.server.callable(require_user=True)
@@ -52,7 +55,11 @@ def get_results(form_id):
     f, role = Forms.get_form(form_id, "viewer")
     if role != "viewer":
         apply_retention(f)
-    rows = app_tables.responses.search(tables.order_by("started", ascending=False), form=f)
+        for r in Guard.sweep(f):
+            _delete_response(r)
+    everything = list(app_tables.responses.search(tables.order_by("started", ascending=False), form=f))
+    spam = [r for r in everything if r["status"] == "spam"] if role != "viewer" else []
+    rows = [r for r in everything if r["status"] != "spam"]
     complete = [r for r in rows if r["status"] == "complete"]
     partial = [r for r in rows if r["status"] == "partial"]
     blocks = f["blocks"] or []
@@ -69,9 +76,10 @@ def get_results(form_id):
     return {"form": Forms.editor_view(f, role), "role": role,
             "responses": [_resp(r, paid) for r in complete[:MAX_ROWS]],
             "partial": [_resp(r, paid) for r in partial[:MAX_ROWS]] if s.get("save_partial") or f["is_demo"] else [],
-            "unmatched_payments": Payments.unmatched(f, {r["token"] for r in rows}) if role != "viewer" else [],
+            "unmatched_payments": Payments.unmatched(f, {r["token"] for r in everything}) if role != "viewer" else [],
             "stripe_url": anvil.server.get_api_origin() + "/stripe?form=" + f["slug"],
-            "partial_count": len(partial),
+            "partial_count": len(partial), "spam": [_resp(r) for r in spam[:500]], "spam_reasons": Guard.REASONS,
+            "spam_days": Guard.KEEP_DAYS,
             "funnel": {"views": f["views"] or 0, "starts": f["starts"] or 0, "complete": len(complete), "steps": steps},
             "file_base": anvil.server.get_api_origin() + "/file",
             "quiz_max": L.score(blocks, {})[1] if s.get("quiz") else None}
@@ -89,6 +97,24 @@ def delete_response(form_id, response_id):
 
 
 @anvil.server.callable(require_user=True)
+def set_spam(form_id, response_id, spam):
+    """Move one answer into the Spam folder, or back into the results (it counts again, and the webhook hears of it)."""
+    f, role = Forms.get_form(form_id, "editor")
+    r = C.row_by_id(app_tables.responses, response_id)
+    if r is None or r["form"] != f or r["status"] not in ("complete", "spam"):
+        return C.fail("That answer is already gone.")
+    if (r["status"] == "spam") == bool(spam):
+        return C.ok()
+    r["meta"] = dict(r["meta"] or {}, why=["owner"] if spam else [])
+    r["status"] = "spam" if spam else "complete"
+    step = -1 if spam else 1
+    f.update(responses_n=len(app_tables.responses.search(form=f, status="complete")), starts=max(0, (f["starts"] or 0) + step))
+    if not spam:
+        Fill.send_webhook(f, Fill.payload(f, r))
+    return C.ok()
+
+
+@anvil.server.callable(require_user=True)
 def delete_all_responses(form_id, which="all"):
     f, role = Forms.get_form(form_id, "owner")
     n = 0
@@ -100,6 +126,7 @@ def delete_all_responses(form_id, which="all"):
     if which == "all":
         f.update(views=0, starts=0)
         Payments.delete_for(f)
+        Drafts.delete_for(f)
     return C.ok(deleted=n)
 
 

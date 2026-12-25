@@ -15,6 +15,7 @@ import anvil.tables.query as q
 from . import common as C
 from . import DemoData
 from . import Logic as L
+from . import Lifetime
 
 STATUSES = ("draft", "live", "closed", "suspended")
 
@@ -77,6 +78,12 @@ def summary(f, me=None):
             "spark": spark(f)}
 
 
+def badge_off_allowed(f):
+    """May this form go without "Made with Fillfox"? Only once payments are on and the owner has lifetime access: while
+    everything is free the badge stays, exactly as before."""
+    return Lifetime.gate_on() and Lifetime.unlocked(f["owner"])
+
+
 def spark(f, days=14):
     """Responses per day for the last two weeks (oldest first)."""
     since = C.now() - dt.timedelta(days=days)
@@ -109,8 +116,10 @@ def create_form(title, blocks=None, settings=None):
     if C.rate_limited("create_form", 30, 3600):
         return C.fail("That's a lot of new forms in one hour. Please try again later.")
     title = C.text(title, 160) or "Untitled form"
-    cleaned = L.clean_blocks(blocks or [])
-    st = L.clean_settings(settings or {})
+    renamed = {}
+    cleaned = L.clean_blocks(blocks or [], renamed)
+    st = L.clean_settings(settings or {}, cleaned, renamed)
+    st["hide_badge"] = False
     f = app_tables.forms.add_row(owner=me, title=title, slug=new_slug(), blocks=cleaned, settings=st, status="draft",
                                  rev=1, collaborators=[], created=C.now(), updated=C.now(), views=0, starts=0,
                                  responses_n=0, reports_n=0, webhook_log=[], is_demo=False)
@@ -123,6 +132,7 @@ def editor_view(f, role):
             "open": is_open(f)[0], "closed_reason": is_open(f)[1], "responses": f["responses_n"] or 0,
             "collaborators": f["collaborators"] or [] if role == "owner" else [],
             "owner": C.name_of(f["owner"]), "webhook_log": (f["webhook_log"] or [])[-10:] if role != "viewer" else [],
+            "pro": {"gate": Lifetime.gate_on(), "unlocked": f["owner"] is not None and Lifetime.unlocked(f["owner"])},
             "published": C.iso(f["published"]), "updated": C.iso(f["updated"]), "demo": bool(f["is_demo"])}
 
 
@@ -137,8 +147,11 @@ def save_form(form_id, title, blocks, settings, rev=None):
     f, role = get_form(form_id, "editor")
     if f["status"] == "suspended":
         return C.fail("This form was paused after reports. Contact us if you think that's a mistake.")
-    cleaned = L.clean_blocks(blocks)
-    st = L.clean_settings(settings)
+    renamed = {}
+    cleaned = L.clean_blocks(blocks, renamed)
+    st = L.clean_settings(settings, cleaned, renamed)
+    if st["hide_badge"] and not badge_off_allowed(f):
+        st["hide_badge"] = False
     title = C.text(title, 160) or "Untitled form"
     if f["status"] == "live":
         problems = L.safety_problems(title, cleaned, st)
@@ -188,6 +201,7 @@ def duplicate_form(form_id):
         return C.fail("That's a lot of new forms in one hour. Please try again later.")
     st = dict(f["settings"] or {})
     st["webhook"], st["webhook_secret"], st["stripe_secret"] = "", "", ""
+    st["hide_badge"] = False
     title = (f["title"] or "Untitled form") + (" (copy)" if role != "viewer" else "")
     n = app_tables.forms.add_row(owner=me, title=title, slug=new_slug(), blocks=f["blocks"] or [], settings=st,
                                  status="draft", rev=1, collaborators=[], created=C.now(), updated=C.now(), views=0,
@@ -198,7 +212,7 @@ def duplicate_form(form_id):
 @anvil.server.callable(require_user=True)
 def delete_form(form_id):
     f, role = get_form(form_id, "owner")
-    for t in (app_tables.files, app_tables.responses, app_tables.reports, app_tables.payments):
+    for t in (app_tables.files, app_tables.responses, app_tables.reports, app_tables.payments, app_tables.drafts):
         for r in t.search(form=f):
             r.delete()
     f.delete()

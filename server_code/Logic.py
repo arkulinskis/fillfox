@@ -42,7 +42,17 @@ SENSITIVE = [
     (r"\bseed phrase\b|\brecovery phrase\b|\bprivate key\b|\bwallet phrase\b", "wallet recovery phrases"),
     (r"\b(verify|confirm|validate) your (account|mailbox|email account|identity)\b|\bmailbox (upgrade|quota)\b|\baccount (suspended|deactivat)", "account-verification wording"),
     (r"\b(log ?in|sign ?in) (to|with) (your )?(microsoft|office ?365|outlook|google|gmail|apple|icloud|paypal|amazon|netflix|bank|desjardins|rbc|td|bmo|scotiabank|cra|irs)\b", "sign-in wording for another company"),
+    # the same in the other languages forms can speak
+    (r"mots? de passe|contrase[nñ]as?|passw[oö]rt|kennwort|palavras?-passe|\bsenhas?\b", "passwords"),
+    (r"\b(code|votre) (pin|nip)\b|c[oó]digo pin\b|\bpin[- ](code|nummer|kods?)\b", "PIN codes"),
+    (r"num[eé]ro de (la |votre )?carte (de cr[eé]dit|de d[eé]bit|bancaire)|n[uú]mero de (la |tu |su )?tarjeta|kreditkartennummer|kartennummer|n[uú]mero do (seu )?cart[aã]o|(kred[iī]tkartes|bankas kartes|maks[aā]jumu kartes) numur", "payment card numbers"),
+    (r"code (de v[eé]rification|[aà] usage unique)|c[oó]digo de (verificaci[oó]n|verifica[cç][aã]o|un solo uso)|best[aä]tigungscode|einmalcode|verifik[aā]cijas kod", "one-time codes"),
+    (r"num[eé]ro d['’]assurance sociale|n[uú]mero de (la )?seguridad social|n[uú]mero da seguran[cç]a social|sozialversicherungsnummer", "social security / insurance numbers"),
+    (r"phrase de r[eé]cup[eé]ration|frase (semilla|de recuperaci[oó]n|de recupera[cç][aã]o)|wiederherstellungsphrase", "wallet recovery phrases"),
+    (r"(v[eé]rifiez|confirmez|validez) votre (compte|identit[eé]|bo[iî]te)|(verifique|confirme|verifica|confirma|valide) (su|tu|sua|a sua) (cuenta|conta|identidad)|(best[aä]tigen|verifizieren) sie ihr (konto|e-mail-konto)|compte (suspendu|d[eé]sactiv)|cuenta suspendida|conta suspensa|konto gesperrt|konts (blo[kķ][eē]ts|aptur[eē]ts)", "account-verification wording"),
 ]
+# "parole" is a password in Latvian but speech in French, so it counts only in Latvian forms.
+SENSITIVE_LV = [(r"\bparol(e|es|i|ē)\b", "passwords")]
 
 
 
@@ -93,9 +103,22 @@ def slug_key(label, taken):
 
 
 # ------------------------------------------------------------------------------------------- cleaning
-def clean_blocks(raw):
-    """Blocks from the browser -> a safe list (known types, capped sizes, unique ids and keys)."""
-    out, ids, keys, idmap = [], set(), set(), {}
+def clean_rules(raw):
+    """{match, rules} of a block or an ending -> a safe copy, or None without rules."""
+    logic, rules = _dict(raw), []
+    for r in _list(logic.get("rules"))[:12]:
+        if isinstance(r, dict) and r.get("op") in OPS and isinstance(r.get("q"), str):
+            v = r.get("v")
+            rules.append({"q": _s(r["q"], 16), "op": r["op"],
+                          "v": _num(v) if isinstance(v, (int, float)) else _s(v, 200)})
+    return {"match": "any" if logic.get("match") == "any" else "all", "rules": rules} if rules else None
+
+
+def clean_blocks(raw, idmap=None):
+    """Blocks from the browser -> a safe list (known types, capped sizes, unique ids and keys). Pass a dict as idmap to
+    learn which ids were renamed (clean_settings needs it for the endings' rules)."""
+    out, ids, keys = [], set(), set()
+    idmap = {} if idmap is None else idmap
     for b in (raw if isinstance(raw, list) else [])[:MAX_BLOCKS]:
         if not isinstance(b, dict) or b.get("type") not in TYPES:
             continue
@@ -189,15 +212,9 @@ def clean_blocks(raw):
             c["props"]["alt"] = _s(props.get("alt"), 200)
         if t in INPUTS and isinstance(b.get("points"), (int, float)):
             c["points"] = _num(b.get("points"), 1, 0, 100)
-        logic = _dict(b.get("logic"))
-        rules = []
-        for r in _list(logic.get("rules"))[:12]:
-            if isinstance(r, dict) and r.get("op") in OPS and isinstance(r.get("q"), str):
-                v = r.get("v")
-                rules.append({"q": _s(r["q"], 16), "op": r["op"],
-                              "v": _num(v) if isinstance(v, (int, float)) else _s(v, 200)})
-        if rules:
-            c["logic"] = {"match": "any" if logic.get("match") == "any" else "all", "rules": rules}
+        logic = clean_rules(b.get("logic"))
+        if logic:
+            c["logic"] = logic
         out.append(c)
     # Rules may only point at questions that exist.
     for c in out:
@@ -219,19 +236,49 @@ FONTS = {"plex", "grotesk", "serif", "mono"}
 LANGS = {"en", "fr", "es", "de", "pt", "lv"}
 
 
-def clean_settings(raw):
+LOOKS = {"tick", "party", "heart", "star", "plain"}
+# An ending's address may carry answers (https://shop.com/thanks?name={first_name}), but never in the site's name.
+LINK_RE = re.compile(r"^https://[^\s/{}?#@]+\.[^\s/{}?#@]+([/?#][^\s]*)?$", re.I)
+
+
+def clean_link(v):
+    v = _s(v, 600)
+    return v if LINK_RE.match(v) else ""
+
+
+def clean_event(raw):
+    """The "Add to calendar" button of an ending: {title, date, time, minutes, place} or None."""
+    e = _dict(raw)
+    date, time_ = _s(e.get("date"), 10), _s(e.get("time"), 5)
+    if not DATE_RE.match(date):
+        return None
+    return {"title": _s(e.get("title"), 160), "date": date, "time": time_ if TIME_RE.match(time_) else "",
+            "minutes": _num(e.get("minutes"), 60, 5, 10080), "place": _s(e.get("place"), 200)}
+
+
+def clean_settings(raw, blocks=None, idmap=None):
+    """blocks = the form's cleaned blocks: endings' rules may only point at those questions."""
     s = _dict(raw)
+    known = {b["id"] for b in blocks} if blocks is not None else None
     endings = []
     for e in _list(s.get("endings"))[:8]:
         if not isinstance(e, dict):
             continue
-        red = _s(e.get("redirect"), 600)
-        endings.append({"id": _s(e.get("id"), 12) or uid(6), "title": _s(e.get("title"), 160) or "Thank you!",
+        logic = clean_rules(e.get("logic"))
+        if logic and known is not None:
+            for r in logic["rules"]:
+                r["q"] = (idmap or {}).get(r["q"], r["q"])
+            logic["rules"] = [r for r in logic["rules"] if r["q"] in known]
+        extra = {"look": e["look"] if e.get("look") in LOOKS else "tick", "button": _s(e.get("button"), 40),
+                 "url": clean_link(e.get("url")), "event": clean_event(e.get("event")),
+                 "logic": logic if logic and logic["rules"] else None}
+        endings.append(dict(extra, **{"id": _s(e.get("id"), 12) or uid(6), "title": _s(e.get("title"), 160) or "Thank you!",
                         "text": _s(e.get("text"), 2000, multiline=True),
                         "min_score": _num(e.get("min_score")),
-                        "redirect": red if red.lower().startswith("https://") and URL_RE.match(red) else ""})
+                        "redirect": clean_link(e.get("redirect"))}))
     if not endings:
-        endings = [{"id": "end", "title": "Thank you!", "text": "Your answers were sent.", "min_score": None, "redirect": ""}]
+        endings = [{"id": "end", "title": "Thank you!", "text": "Your answers were sent.", "min_score": None, "redirect": "",
+                    "look": "tick", "button": "", "url": "", "event": None, "logic": None}]
     hook = _s(s.get("webhook"), 600)
     close_at = _s(s.get("close_at"), 10)
     return {
@@ -254,6 +301,10 @@ def clean_settings(raw):
         "save_partial": bool(s.get("save_partial")),
         "public_results": bool(s.get("public_results")),
         "results_on_end": bool(s.get("results_on_end")),
+        "receipt": bool(s.get("receipt")),
+        "resume": s.get("resume") is not False,
+        "spam_filter": s.get("spam_filter") is not False,
+        "hide_badge": bool(s.get("hide_badge")),
         "notify": s.get("notify") is not False,
         "copy_to_respondent": bool(s.get("copy_to_respondent")),
         "retention_days": _num(s.get("retention_days"), None, 1, 3650),
@@ -331,6 +382,28 @@ def visible_ids(blocks, answers):
             if b["type"] in INPUTS:
                 vals[b["id"]] = answers.get(b["id"])
     return seen
+
+
+def passes(logic, blocks, answers):
+    """Do these answers meet a {match, rules}? (endings; blocks use visible_ids)"""
+    by_id = {b["id"]: b for b in blocks}
+    res = [_rule(r, by_id.get(r["q"], {}), answers.get(r["q"])) for r in logic["rules"]]
+    return any(res) if logic["match"] == "any" else all(res)
+
+
+def pick_ending(settings, got, has_quiz, blocks=(), answers=None):
+    """The ending someone sees. The first one whose rules match, then (quizzes) the highest score reached, then the
+    first without conditions. Same rules as FF.pickEnding."""
+    endings = settings.get("endings") or []
+    enough = [e for e in endings if not has_quiz or e.get("min_score") is None or got >= e["min_score"]]
+    for e in enough:
+        if e.get("logic") and passes(e["logic"], blocks, answers or {}):
+            return e
+    plain = [e for e in enough if not e.get("logic")]
+    if has_quiz:
+        scored = sorted([e for e in plain if e.get("min_score") is not None], key=lambda e: -e["min_score"])
+        plain = scored + [e for e in plain if e.get("min_score") is None]
+    return plain[0] if plain else endings[0] if endings else {"title": "Thank you!", "text": ""}
 
 
 # ------------------------------------------------------------------------------------------- formulas
@@ -618,11 +691,13 @@ def safety_problems(title, blocks, settings):
         texts.append((where, " ".join([b.get("label") or "", b.get("help") or "", b.get("placeholder") or ""] +
                                       [o["label"] for o in b.get("options") or []])))
     for e in settings.get("endings") or []:
-        texts.append(("an ending", (e.get("title") or "") + " " + (e.get("text") or "")))
+        texts.append(("an ending", " ".join([e.get("title") or "", e.get("text") or "", e.get("button") or "",
+                                              (e.get("event") or {}).get("title") or "", (e.get("event") or {}).get("place") or ""])))
+    texts.append(("the button text", settings.get("button") or ""))
     found = []
     for where, txt in texts:
         low = txt.lower()
-        for pattern, what in SENSITIVE:
+        for pattern, what in SENSITIVE + (SENSITIVE_LV if settings.get("lang") == "lv" else []):
             if re.search(pattern, low):
                 found.append({"what": what, "where": where})
     return found[:10]

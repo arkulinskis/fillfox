@@ -216,7 +216,7 @@ def ensure_loaded():
 def build_form(spec, owner, rnd, is_demo=True, slug=None):
     """A live form with answers spread over the last month (also used by the dev server for Ana's own forms)."""
     blocks = L.clean_blocks(spec["blocks"])
-    settings = L.clean_settings(spec["settings"])
+    settings = L.clean_settings(spec["settings"], blocks)
     created = C.now() - dt.timedelta(days=34)
     f = app_tables.forms.add_row(owner=owner, title=spec["title"], slug=slug or L.uid(7), blocks=blocks, settings=settings,
                                  status="live", rev=1, collaborators=[], created=created, updated=created + dt.timedelta(days=2),
