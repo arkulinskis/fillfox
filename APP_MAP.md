@@ -46,6 +46,11 @@ around them with an offset instead of whole files.
   aggregates on the server: fixed-answer types only, MIN_ANSWERS = 5; settings `public_results` + `results_on_end`,
   toggles on the editor's Share tab, link on the ending in ffr.js; words in FF.T in all 6 languages).
   `tools/assets.py` re-dumps the whole anvil.yaml: after running it, keep only the `?v=` hash changes.
+- **New Dawn (2026-12-25):** `ff-path.js` (FF.path: model, SVG still and three.js scene from the same numbers; Components/PathView,
+  the editor's Path tab), `Insights.py` + Components/CompareView (paid, checked for the form's OWNER; examples free), `Guard.py`
+  (ticket, proof of work, spam reasons; status "spam" never counts), `Drafts.py` + `ff-fill.js` (finish later, encrypted in the
+  browser; print; calendar), endings with rules (`Logic.pick_ending` = `FF.pickEnding`, keep both in step), `Lifetime.py` +
+  `lifetime_config.py` ($49; `Forms.badge_off_allowed`). The public form loads no 3D (nd-stage.js fetches three.js only for a stage).
 - Tests: `tools/ui/smoke.js` only (every address signed out / member / admin, desktop + phone).
 <!-- /NOTES -->
 

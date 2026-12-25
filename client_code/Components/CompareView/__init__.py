@@ -32,10 +32,10 @@ class CompareView(CompareViewTemplate):
         for q in questions:
             for o in q["opts"]:
                 g = {"by": "answer", "q": q["id"], "v": o["id"]}
-                opts.append(("%s: %s" % (q["label"][:48], o["label"][:40]), g))
+                opts.append(("%s · %s" % (q["label"][:48], o["label"][:40]), g))
                 n = len([r for r in rows if o["id"] in _keys((r.get("answers") or {}).get(q["id"]))])
                 off = abs(n - len(rows) / 2.0)
-                if n and (best is None or off < best[0]):   # start with the split that is closest to half and half
+                if n and (best is None or off <= best[0]):   # start with the split that is closest to half and half
                     best = (off, len(opts) - 1)
         self._groups = {str(i): g for i, (_, g) in enumerate(opts)}
         self._groups["rest"] = {"by": "rest"}

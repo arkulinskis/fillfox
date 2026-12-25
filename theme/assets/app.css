@@ -1504,3 +1504,6 @@ anvil-dropzone { display: contents; }
 .pf-grid { gap: 30px 56px; }
 .pf-sec { border-top: 2px solid var(--c-ink); padding-top: 16px; align-content: start; }
 .pf-more { border-top: 2px solid var(--c-ink); padding-top: 10px; margin-top: 34px; }
+.rs-lower .rs-coach-h { font-size: 1.1rem; }
+.rs-q-h .anvil-role-rs-n { margin-right: 0; padding-right: 9px; }
+@media (max-width: 1360px) { .ed-bar .ttl { display: none; } .ed-tabs a { padding-inline: 10px; } }

@@ -256,12 +256,13 @@
     function steps() {
       var vis = FF.visible(blocks, answers), out = [], cur = [], pending = [];
       if (!focus) {
+        // a page holds all its questions, also the ones a rule hides now: refresh() shows them the moment the rule fits
+        var open = true, close = function () { if (cur.some(function (id) { return vis[id]; })) out.push(cur); };
         blocks.forEach(function (b) {
-          if (!vis[b.id]) return;
-          if (b.type === 'page') { if (cur.length) out.push(cur); cur = b.label ? [b.id] : []; return; }
-          if (shows(b)) cur.push(b.id);
+          if (b.type === 'page') { close(); open = !!vis[b.id]; cur = open && b.label ? [b.id] : []; return; }
+          if (open && shows(b)) cur.push(b.id);
         });
-        if (cur.length) out.push(cur);
+        close();
       } else {
         blocks.forEach(function (b) {
           if (!vis[b.id] || !shows(b)) return;
