@@ -1507,3 +1507,8 @@ anvil-dropzone { display: contents; }
 .rs-lower .rs-coach-h { font-size: 1.1rem; }
 .rs-q-h .anvil-role-rs-n { margin-right: 0; padding-right: 9px; }
 @media (max-width: 1360px) { .ed-bar .ttl { display: none; } .ed-tabs a { padding-inline: 10px; } }
+.ad-stats { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 22px 0; border-top: 2px solid var(--c-ink); padding-top: 18px; margin-bottom: 18px; }
+.ad-stats .ad-stat { background: none; border: 0; border-left: 1px solid var(--c-line); border-radius: 0; box-shadow: none; padding: 2px 14px; }
+.ad-stats .ad-stat:hover .anvil-role-stat-num { color: var(--c-accent-text); }
+.ad-stat .anvil-role-stat-num, .ad-stat .anvil-role-fine-print { margin: 0; padding: 0; }
+.ad-stat .anvil-role-fine-print, .ad-stat > span { display: block; line-height: 1.4; }
