@@ -519,7 +519,7 @@
         '<div class="ed-sec"><h3>Quiz</h3>' + tog('quiz', 'Quiz mode', 'Mark correct answers on choices (the ✓ next to options) and accepted answers on short questions. Answers are scored on the server, so nobody can peek.') +
           (quiz ? tog('show_score', 'Show the score at the end', 'People see “4 / 5” on their ending.') : '') + '</div>' +
         '<div class="ed-sec"><h3>Data and privacy</h3>' +
-          '<label class="ed-field"><span>Why you ask <em>(shown above the send button)</em></span><textarea data-f="purpose" rows="3" maxlength="600" placeholder="We use your phone number only to reach you on camp days.">' + esc(s.purpose || '') + '</textarea></label>' +
+          '<label class="ed-field"><span>Why you ask <em>(shown at the top of the form)</em></span><textarea data-f="purpose" rows="3" maxlength="600" placeholder="We use your phone number only to reach you on camp days.">' + esc(s.purpose || '') + '</textarea></label>' +
           tog('agree', 'People tick that they read it', 'Each answer keeps which version they saw, and when. Change the text and a new version starts.') +
           tog('save_partial', 'Keep unfinished answers', 'See what people typed before they left. Off by default: turn it on only if you need it, and say so in your description.') +
           '<label class="ed-field"><span>Delete answers and their files after</span><select data-f="retention_days">' + [['', 'Never'], [30, '30 days'], [90, '90 days'], [180, '6 months'], [365, '1 year'], [730, '2 years']].concat(s.retention_days && [30, 90, 180, 365, 730].indexOf(s.retention_days) < 0 ? [[s.retention_days, s.retention_days + ' days']] : []).map(function (o) {

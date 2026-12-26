@@ -328,7 +328,7 @@
     else if (/\b(what time|time of|[aà] quelle heure|heure)\b/.test(low)) t = 'time';
     else if (/\b(how likely|recommend)\b/.test(low)) t = 'scale';
     else if (/\b(rate|rating|how (good|satisfied|happy)|stars?)\b/.test(low)) t = 'rating';
-    else if (/\b(how many|number of|how much|age|budget|quantity|amount|price|combien|nombre d|quantit[eé]|montant)\b|(^|\s)[aâ]ge\b/.test(low)) t = 'number';
+    else if (/\b(how many|number of|how much|age|budget|quantity|amount|price|combien|nombre d[e’']?|quantit[eé]|montant)\b|(^|\s)[aâ]ge\b/.test(low)) t = 'number';
     else if (/^(do|did|are|is|have|has|will|would|can|could|should|avez[- ]vous|[eê]tes[- ]vous|est-ce que|voulez-vous)\b.*\?$/.test(low) && low.length < 90) t = 'yesno';
     else if (/\b(upload|attach|cv|resume|résumé|screenshot)\b/.test(low)) t = 'file';
     else if (/\b(sign here|signature|signez)\b/.test(low)) t = 'signature';

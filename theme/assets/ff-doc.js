@@ -57,7 +57,10 @@
         var f = form.getFieldMaybe(name), p = printed(doc, map.fields[name]), text = clean(p.text, font);
         if (!f) return;
         try {
-          if (f instanceof P.PDFTextField) { if (f.getMaxLength() && text.length > f.getMaxLength()) text = text.slice(0, f.getMaxLength()); f.setText(text); f.updateAppearances(font); }
+          if (f instanceof P.PDFTextField) { if (f.getMaxLength() && text.length > f.getMaxLength()) text = text.slice(0, f.getMaxLength()); f.setText(text);
+            var r = f.acroField.getWidgets()[0].getRectangle(), size = f.isMultiline() ? 10 : Math.max(6, Math.min(12, r.height * 0.52, 12 * (r.width - 6) / Math.max(1, font.widthOfTextAtSize(text, 12))));
+            if (!f.acroField.getDefaultAppearance()) f.acroField.setDefaultAppearance('/Helv 10 Tf 0 g');
+            f.setFontSize(size); f.updateAppearances(font); }
           else if (f instanceof P.PDFCheckBox) { if (p.tick) f.check(); else f.uncheck(); }
           else if (f.getOptions) { var hit = f.getOptions().filter(function (o) { return o.trim().toLowerCase() === text.trim().toLowerCase(); })[0]; if (hit) f.select(hit); }
         } catch (e) { console.warn('field ' + name + ': ' + e.message); }

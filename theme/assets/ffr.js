@@ -204,7 +204,8 @@
             (p.other ? '<input type="text" class="ffr-other" data-other="' + b.id + '" aria-label="' + esc(t.other) + '" placeholder="' + esc(t.otherPh) + '" value="' + esc(other ? other.slice(6) : '') + '"' + (other ? '' : ' hidden') + '>' : '') + err(b) + '</fieldset>';
         case 'session':
           return '<fieldset class="ffr-q ffr-sess" aria-describedby="' + described(b) + '">' + lab(b) + help(b) + '<div class="ffr-opts">' + (b.options || []).map(function (o) {
-            var st = spotState(b, o), sp = spot(b, o), off = st === 'over' || st === 'full' || st === 'few';
+            var st = spotState(b, o), sp = spot(b, o); if (v === o.id && mine()) sp = { left: sp.left + FF.groupSize(b, answers) };   // the place held for this visit counts as free here
+            var off = st === 'over' || st === 'full' || st === 'few';
             var say = st === 'over' ? FF.say(t, 'over') : st === 'wait' ? (sp.left > 0 ? FF.say(t, 'few', { n: sp.left }) : FF.say(t, 'wl')) : st === 'full' ? FF.say(t, 'full') : st === 'few' ? t.e.few :
               sp.left === 1 ? FF.say(t, 'left1') : FF.say(t, 'left', { n: sp.left });
             return '<label class="ffr-opt radio' + (off ? ' off' : '') + '"><input type="radio" name="' + b.id + '" value="' + esc(o.id) + '"' + (v === o.id ? ' checked' : '') + (off ? ' disabled' : '') + '><span><i class="box" aria-hidden="true"></i><span class="ffr-s"><b>' + esc(o.label || 'Session') + '</b>' +

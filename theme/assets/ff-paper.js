@@ -7,16 +7,23 @@
 (function () {
   'use strict';
   var FF = window.FF, esc = UI.esc;
-  var BOX = '(?:\\[ ?[\\]|1lI1]?\\]?|\\( ?\\)|\\{ ?\\}|[□☐☑☒○◯❑❏▢■●◻⬜])', LOOSE = '(?:[O0QoDCU©®¢]|LJ|LI|\\[J|L]|I]|\\|_\\||[Ll]_[jJ|])';
-  var KNOWN = /\b(name|surname|address|city|town|province|postal|zip|code|email|phone|date|age|signature|comments?|allerg(y|ies)|school|grade|emergency|contact|parent|guardian|birth|nom|pr[eé]nom|adresse|ville|courriel|t[eé]l[eé]phone|naissance|[aâ]ge|[eé]cole|urgence|commentaires?|tuteur|remarques?|personne|occupation|organi[sz]ation|company|entreprise)\b/i;
+  var BOX = '(?:[\\[({] ?[\\]|1lIJjLiO0oQDdU3]{0,2} ?[\\])}]?|[□☐☑☒○◯❑❏▢■●◻⬜])(?=\\s)', LOOSE = '(?:[OI0]{1,2}\\]|[O0QDCU©®¢]{1,2}\\)?|[FL]?O|LJ|LI|L\\]|I\\]|\\|_\\||[Ll]_[jJ|])';
+  var KNOWN = /\b(name|surname|address|city|town|province|postal|zip|code|email|phone|date|age|signature|comments?|allerg(y|ies)|school|grade|emergency|parent|guardian|birth|nom|pr[eé]nom|adresse|ville|courriel|t[eé]l[eé]phone|naissance|[aâ]ge|[eé]cole|urgence|commentaires?|tuteur|remarques?|personne|heures?|occupation|organi[sz]ation|company|entreprise)\b/i;
   var FR = /\b(nom|pr[eé]nom|adresse|ville|courriel|t[eé]l[eé]phone|naissance|votre|vos|vous|oui|non|avez|veuillez|cochez|activit[eé]s?|je|les|des|une|enfant|parents?|dates?|formulaire|inscription)\b/gi, EN = /\b(name|address|city|email|phone|birth|your|you|yes|no|have|please|check|activity|activities|i|the|of|a|child|form|registration|which|what)\b/gi;
   function tidy(s) { return s.replace(/␣/g, ' ').replace(/^[\s|'’`"~.,;:*•·»«\-–—_=]+/, '').replace(/[\s|'’`"~,;:\-–—_=«»]+$/, '').replace(/\s{2,}/g, ' ').trim(); }
+  /* scraps from shadows and folds: hardly any real word in it */
+  function junk(s) {
+    var w = s.replace(/[^\p{L}\d\s'’-]/gu, ' ').trim().split(/\s+/).filter(Boolean), good = w.filter(function (x) { return /^['’\p{L}-]{3,}$/u.test(x) && /[aeiouyàâéèêëîïôùûü]/i.test(x) && !/(.)\1\1/.test(x) && (x === x.toLowerCase() || /^.[\p{Ll}'’-]+$/u.test(x) || w.length < 3); }).length;
+    return !KNOWN.test(s) && good * 2 < w.length;
+  }
   function letters(s) { return (s.match(/\p{L}/gu) || []).length; }
 
   function parse(text) {
     var fr = (text.match(FR) || []).length, en = (text.match(EN) || []).length, lang = fr > en ? 'fr' : 'en', items = [], title = '', last = null;
-    var rows = String(text || '').split(/\r?\n/).map(function (l) { return l.replace(/(?:[_=~—–\-]\s?){3,}|(?:[.…·]\s?){4,}|…+|_{2,}/g, ' ␣ ').replace(/\s+/g, ' ').trim(); }).filter(Boolean);
-    var loose = function (l) { return l && new RegExp('^' + LOOSE + ' (?=\\p{L}{2})', 'u').test(l) && !/␣|:/.test(l); };
+    var rows = String(text || '').split(/\r?\n/).map(function (l) { return l.replace(/(?:[_=~—–\-]\s?){3,}|(?:[.…·]\s?){4,}|…+|_{2,}/g, ' ␣ ').replace(/\s+/g, ' ').trim()
+      .replace(/^\| (?=(?:agree|consent|authorize)\b)/, 'I ').replace(/^[^\p{L}\d\[({□☐☑☒○◯❑❏▢■●◻⬜©®¢|*␣]+/u, '').replace(/^(?:\d{1,2}[.)] ?|[2-9£ËaBEFGHJKMNPRSTVWXYZ|] )(?=\p{Lu}\p{Ll})/u, '').replace(/\[[a-zA-Z]?(?=\p{Lu}\p{Ll})/gu, '[] ').replace(/^(.*\[.*)$/u, function (l) { return l.replace(/ O(?=\p{Lu}\p{Ll})/gu, ' [] '); }).replace(/(?:^|\s)\| (?=(?:agree|consent|authorize|give)\b)/, ' I ')
+      .replace(/^(.*(?:\[J?\]?|□|☐) .*|.*[?:] ?\(\p{L}+ \[.*)$/u, function (l) { return l.replace(/ \((?=\p{L}+(?: |$)(?!.*\)))/u, ' [] '); }); }).filter(Boolean);
+    var loose = function (l) { return l && new RegExp('^' + LOOSE + ' (?=\\p{L}[\\p{L} ])', 'u').test(l) && !/␣|:/.test(l); };
     function push(label, o) {
       var req = /\*/.test(label); label = tidy(label.replace(/\*/g, '')).slice(0, 300); if (letters(label) < 2) return null;
       var it = Object.assign({ type: 'short', label: label, options: [], required: req, unsure: false, on: true, why: '' }, o);
@@ -33,10 +40,11 @@
     }
     rows.forEach(function (l, i) {
       if (letters(l) < 2) { if (/␣/.test(l) && last && last.type === 'short' && i && !/[:␣]/.test(rows[i - 1].replace(/[:␣\s]+$/, ''))) last.type = 'long'; return; }
+      if (letters(l) > 1 && junk(l) && !new RegExp('^' + BOX, 'u').test(l) && !/[:?]/.test(l) && !loose(l)) return;
       // tick boxes: "Size: [ ] S [ ] M", or one per line; drawn boxes are often read as O, D or 0
-      var re = new RegExp('(?:^|\\s)' + BOX + '\\s*(?=[\\p{L}\\d])', 'gu'), hits = l.match(re) || [];
+      var re = new RegExp('(?:^|\\s)(?:' + BOX + '\\s*(?=[\\p{L}\\d|])|' + LOOSE + ' (?=\\p{L}[\\p{L} ]))', 'gu'), hits = new RegExp('(?:^|\\s)' + BOX, 'u').test(l) ? l.match(re) || [] : [];
       if (!hits.length) {
-        var re2 = new RegExp('(?:^|\\s)' + LOOSE + ' (?=\\p{L}{2})', 'gu'), h2 = l.match(re2) || [];
+        var re2 = new RegExp('(?:^|\\s)' + LOOSE + ' (?=\\p{L}[\\p{L} ])', 'gu'), h2 = l.match(re2) || [];
         if (!/␣/.test(l) && (h2.length >= 2 || (h2.length === 1 && loose(l) && (loose(rows[i + 1]) || loose(rows[i - 1]) || (last && last.options.length))))) { re = re2; hits = h2; }
       }
       if (hits.length) {
@@ -48,13 +56,15 @@
       }
       if (/^(?:.{2,60}?)[:␣]\s*$|␣/.test(l) || (l.match(/:/g) || []).length > 1) {      // blanks to write on: one question per blank
         var pieces = l.split(/\s*(?::\s*␣+|␣+|:\s+(?=\p{L}[^:]*:)|:\s*$)(?:\s*␣)*\s*/u).filter(function (x) { return letters(x) >= 2; });
+        pieces = pieces.filter(function (x, k) { return !k || KNOWN.test(x) || !junk(x); });
         pieces.forEach(function (p) { push(p); }); return;
       }
-      if (/\?\s*\*?$/.test(l) || /:$/.test(l)) { push(l); return; }
+      if (/\?\s*(\([^)]*\))?\s*\*?$/.test(l) || /:$/.test(l)) { push(l); return; }
       if (/\b(j[’']autorise|j[’']accepte|je consens|i agree|i consent|i give permission|i authorize)\b/i.test(l)) { push(l, { type: 'consent' }); return; }
       if (!title && !items.length && l.split(' ').length <= 10) { title = tidy(l).slice(0, 160); return; }
       var colon = l.match(/^([^:]{2,60}):\s*(.+)$/); if (colon && KNOWN.test(colon[1])) { push(colon[1]); last.unsure = true; return; }
       if (l.split(' ').length > 6) { if (last && last.type === 'text' && items[items.length - 1] === last) last.label = (last.label + ' ' + tidy(l)).slice(0, 1200); else push(l, { type: 'text' }); return; }
+      var cut = l.match(/^([^.]{3,40})\. (.+)$/); if (cut && KNOWN.test(cut[1]) && junk(cut[2])) { push(cut[1]); if (last) last.unsure = true; return; }
       if (KNOWN.test(l) || /\*$/.test(l)) { push(l, {}); return; }
       push(l, { type: 'heading', unsure: true });
     });
