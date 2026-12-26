@@ -195,7 +195,7 @@ def page_html(o, t, lang):
             note.append(b["help"][i])
         answers = "<br>" + e(" / ".join(x[1 + i] for x in b["opts"])) if b["opts"] else ""
         rows += "<tr><td><strong>%s</strong>%s</td><td>%s</td></tr>" % (e(b["label"][i]), answers, e(". ".join(x.rstrip(".") for x in note)))
-    cta = '<p><a class="cta" href="%s/#templates/%s-%s">%s</a></p><p>%s</p>' % (e(o), t["key"], lang, e(w["cta"]), e(w["try"]))
+    cta = '<p><a class="cta" style="color:#0b0b0b" href="%s/#templates/%s-%s">%s</a></p><p>%s</p>' % (e(o), t["key"], lang, e(w["cta"]), e(w["try"]))
     body = (cta + "<h2>%s</h2><div class=\"tbl\"><table><thead><tr><th scope=\"col\">%s</th><th scope=\"col\">%s</th></tr></thead><tbody>%s</tbody></table></div>"
             % (e(w["asks"]), e(w["q"]), e(w["why"]), rows)
             + "<h2>%s</h2><blockquote>%s</blockquote><p>%s</p>" % (e(w["reason"]), e(t["purpose"][i]), e(w["keep"] % t["days"]))
