@@ -16,6 +16,8 @@ from . import common as C
 from . import DemoData
 from . import Logic as L
 from . import Lifetime
+from . import Notice
+from . import Trials
 
 STATUSES = ("draft", "live", "closed", "suspended")
 
@@ -74,14 +76,32 @@ def summary(f, me=None):
             "questions": len([b for b in (f["blocks"] or []) if b["type"] in L.INPUTS and b["type"] not in ("hidden", "calc")]),
             "accent": (f["settings"] or {}).get("accent", "#0a0a0a"), "layout": (f["settings"] or {}).get("layout", "classic"),
             "quiz": bool((f["settings"] or {}).get("quiz")), "demo": bool(f["is_demo"]),
-            "role": access(f, me) if me is not None else None, "owner": C.name_of(f["owner"]),
+            "waiting": _waiting(f), "role": access(f, me) if me is not None else None, "owner": C.name_of(f["owner"]),
             "spark": spark(f)}
+
+
+def _waiting(f):
+    from . import Reviews
+    return Reviews.waiting(f)
 
 
 def badge_off_allowed(f):
     """May this form go without "Made with Fillfox"? Only once payments are on and the owner has lifetime access: while
     everything is free the badge stays, exactly as before."""
     return Lifetime.gate_on() and Lifetime.unlocked(f["owner"])
+
+
+def _limits(f, st):
+    """Approval steps and documents: free on one form per owner, on every form with lifetime access. -> what was turned off"""
+    from . import Documents, Reviews
+    off = []
+    if st["approval"]["on"] and not Reviews.allowed(f):
+        st["approval"]["on"] = False
+        off.append("approval")
+    if st["doc"]["on"] and not Documents.allowed(f):
+        st["doc"]["on"] = False
+        off.append("doc")
+    return off
 
 
 def spark(f, days=14):
@@ -104,6 +124,8 @@ def my_forms():
     email = (me["email"] or "").lower()
     shared = [f for f in app_tables.forms.search(tables.order_by("updated", ascending=False), is_demo=False)
               if f["owner"] != me and email in [e.lower() for e in (f["collaborators"] or [])]]
+    for f in list(mine) + shared:
+        Notice.sweep(f)
     demos = app_tables.forms.search(tables.order_by("updated", ascending=False), is_demo=True)
     return {"mine": [summary(f, me) for f in mine], "shared": [summary(f, me) for f in shared],
             "examples": [summary(f, me) for f in demos][:6],
@@ -126,6 +148,20 @@ def create_form(title, blocks=None, settings=None):
     return C.ok(id=f.get_id(), slug=f["slug"])
 
 
+def _doc(f):
+    from . import Documents
+    return Documents.owner_view(f)
+
+
+def _booked(f):
+    """{session id: people booked or waiting}: the editor warns before one of these is removed."""
+    out = {}
+    for r in app_tables.seats.search(form=f):
+        if r["status"] in ("booked", "waiting", "check"):
+            out[r["session"]] = out.get(r["session"], 0) + 1
+    return out
+
+
 def editor_view(f, role):
     return {"id": f.get_id(), "title": f["title"], "slug": f["slug"], "status": f["status"], "rev": f["rev"] or 1,
             "blocks": f["blocks"] or [], "settings": f["settings"] or L.clean_settings({}), "role": role,
@@ -133,6 +169,8 @@ def editor_view(f, role):
             "collaborators": f["collaborators"] or [] if role == "owner" else [],
             "owner": C.name_of(f["owner"]), "webhook_log": (f["webhook_log"] or [])[-10:] if role != "viewer" else [],
             "pro": {"gate": Lifetime.gate_on(), "unlocked": f["owner"] is not None and Lifetime.unlocked(f["owner"])},
+            "kiosk_key": f["kiosk_key"] or "" if role != "viewer" else "", "doc": _doc(f) if role != "viewer" else None,
+            "seats": _booked(f) if role != "viewer" else {},
             "published": C.iso(f["published"]), "updated": C.iso(f["updated"]), "demo": bool(f["is_demo"])}
 
 
@@ -157,8 +195,18 @@ def save_form(form_id, title, blocks, settings, rev=None):
         problems = L.safety_problems(title, cleaned, st)
         if problems:
             return C.fail("Live forms can't ask for %s. Remove it, or unpublish first." % problems[0]["what"])
-    f.update(title=title, blocks=cleaned, settings=st, rev=(f["rev"] or 1) + 1, updated=C.now())
-    return C.ok(rev=f["rev"], blocks=cleaned, settings=st, updated=C.iso(f["updated"]))
+    off = _limits(f, st)
+    trials = Trials.noticed(f, cleaned, st) if f["trials"] else None
+    f.update(title=title, blocks=cleaned, settings=st, rev=(f["rev"] or 1) + 1, updated=C.now(), **({"trials": trials} if trials is not None else {}))
+    return C.ok(rev=f["rev"], blocks=cleaned, settings=st, updated=C.iso(f["updated"]), off=off)
+
+
+@anvil.server.callable(require_user=True)
+def set_kiosk(form_id, on):
+    """Make (or end) the private link for a tablet on a table. A new link ends the old one."""
+    f, role = get_form(form_id, "editor")
+    f["kiosk_key"] = L.uid(24) if on else ""
+    return C.ok(key=f["kiosk_key"])
 
 
 @anvil.server.callable(require_user=True)
@@ -202,17 +250,22 @@ def duplicate_form(form_id):
     st = dict(f["settings"] or {})
     st["webhook"], st["webhook_secret"], st["stripe_secret"] = "", "", ""
     st["hide_badge"] = False
+    st["doc"] = {"on": False, "when": "sent"}      # the PDF, approver links, members and tablet link stay with the first form
+    st = L.clean_settings(st, f["blocks"] or [])
     title = (f["title"] or "Untitled form") + (" (copy)" if role != "viewer" else "")
     n = app_tables.forms.add_row(owner=me, title=title, slug=new_slug(), blocks=f["blocks"] or [], settings=st,
                                  status="draft", rev=1, collaborators=[], created=C.now(), updated=C.now(), views=0,
                                  starts=0, responses_n=0, reports_n=0, webhook_log=[], is_demo=False)
+    if _limits(n, st):
+        n["settings"] = st
     return C.ok(id=n.get_id())
 
 
 @anvil.server.callable(require_user=True)
 def delete_form(form_id):
     f, role = get_form(form_id, "owner")
-    for t in (app_tables.files, app_tables.responses, app_tables.reports, app_tables.payments, app_tables.drafts):
+    for t in (app_tables.files, app_tables.responses, app_tables.reports, app_tables.payments, app_tables.drafts, app_tables.seats,
+              app_tables.links, app_tables.docs):
         for r in t.search(form=f):
             r.delete()
     f.delete()

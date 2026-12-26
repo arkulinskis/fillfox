@@ -84,6 +84,9 @@ def stripe_webhook(form=None, **kw):
         app_tables.payments.add_row(session=session, created=C.now(), is_demo=False, **data)
     else:
         row.update(**data)
+    if status == "paid":
+        from . import Places
+        Places.stripe_paid(f, ref)     # the place they are paying for stops running out
     return _reply(200, {"received": True})
 
 

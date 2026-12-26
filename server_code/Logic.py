@@ -13,11 +13,14 @@ import string
 
 LAYOUT = {"heading", "text", "divider", "image", "page"}
 INPUTS = {"short", "long", "email", "number", "phone", "url", "date", "time", "choice", "multi", "dropdown", "yesno",
-          "rating", "scale", "ranking", "file", "signature", "consent", "hidden", "calc", "payment"}
+          "rating", "scale", "ranking", "file", "signature", "consent", "hidden", "calc", "payment", "session"}
 TYPES = LAYOUT | INPUTS
 WITH_OPTIONS = {"choice", "multi", "dropdown", "ranking"}
 OPS = {"answered", "empty", "eq", "neq", "contains", "gt", "lt"}
 MAX_BLOCKS = 250
+MAX_SESSIONS = 60
+MAX_STEPS = 3
+_random = random.SystemRandom()   # codes in private links must not be guessable
 MAX_OPTIONS = 300
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -40,6 +43,7 @@ SENSITIVE = [
     (r"\bone[- ]time (code|password)\b|\b2fa code\b|\bverification code\b|\botp\b", "one-time codes"),
     (r"\bsocial security\b|\bssn\b|\bsocial insurance number\b|\bsin number\b", "social security / insurance numbers"),
     (r"\bseed phrase\b|\brecovery phrase\b|\bprivate key\b|\bwallet phrase\b", "wallet recovery phrases"),
+    (r"\b(votre|num[eé]ro de|no de|n° de|your|enter) nas\b|\bnas ?:", "social security / insurance numbers"),
     (r"\b(verify|confirm|validate) your (account|mailbox|email account|identity)\b|\bmailbox (upgrade|quota)\b|\baccount (suspended|deactivat)", "account-verification wording"),
     (r"\b(log ?in|sign ?in) (to|with) (your )?(microsoft|office ?365|outlook|google|gmail|apple|icloud|paypal|amazon|netflix|bank|desjardins|rbc|td|bmo|scotiabank|cra|irs)\b", "sign-in wording for another company"),
     # the same in the other languages forms can speak
@@ -66,7 +70,7 @@ def _dict(v):
     return v if isinstance(v, dict) else {}
 
 def uid(n=8):
-    return "".join(random.choice(string.ascii_lowercase + string.digits) for _ in range(n))
+    return "".join(_random.choice(string.ascii_lowercase + string.digits) for _ in range(n))
 
 
 def _s(v, limit, multiline=False):
@@ -171,6 +175,26 @@ def clean_blocks(raw, idmap=None):
             correct = b.get("correct")
             if isinstance(correct, list):
                 c["correct"] = [x for x in correct if x in oids][:MAX_OPTIONS]
+        if t == "session":   # an option with a date, a place and a number of places; the answer is the option's id
+            opts, oids = [], set()
+            for o in _list(b.get("options"))[:MAX_SESSIONS]:
+                if not isinstance(o, dict):
+                    continue
+                oid = _s(o.get("id"), 12)
+                if not re.match(r"^[a-z0-9]{2,12}$", oid) or oid in oids:
+                    oid = uid(6)
+                date, time_ = _s(o.get("date"), 10), _s(o.get("time"), 5)
+                opt = {"id": oid, "label": _s(o.get("label"), 200), "date": date if DATE_RE.match(date) else "",
+                       "time": time_ if TIME_RE.match(time_) else "", "minutes": _num(o.get("minutes"), None, 5, 10080),
+                       "place": _s(o.get("place"), 200), "places": _num(o.get("places"), 10, 0, 100000)}
+                opt["places"] = int(opt["places"])
+                oids.add(oid)
+                opts.append(opt)
+            c["options"] = opts
+            c["props"]["waitlist"] = props.get("waitlist") is not False
+            c["props"]["size_by"] = _s(props.get("size_by"), 16)   # the number question that says how many places
+        if t == "consent" and props.get("check"):   # example wording from a template: the form check says "have it checked"
+            c["props"]["check"] = True
         if t == "short":
             acc = props.get("accept")
             if isinstance(acc, list):
@@ -220,6 +244,9 @@ def clean_blocks(raw, idmap=None):
     for c in out:
         if c["type"] == "payment" and c["props"].get("by"):
             c["props"]["by"] = idmap.get(c["props"]["by"], c["props"]["by"])
+        if c["type"] == "session" and c["props"].get("size_by"):
+            by = idmap.get(c["props"]["size_by"], c["props"]["size_by"])
+            c["props"]["size_by"] = by if any(x["id"] == by and x["type"] == "number" for x in out) else ""
         for r in (c.get("logic") or {}).get("rules", []):
             r["q"] = idmap.get(r["q"], r["q"])
         if c["type"] == "payment" and c["props"].get("by") and c["props"]["by"] not in ids:
@@ -254,6 +281,19 @@ def clean_event(raw):
         return None
     return {"title": _s(e.get("title"), 160), "date": date, "time": time_ if TIME_RE.match(time_) else "",
             "minutes": _num(e.get("minutes"), 60, 5, 10080), "place": _s(e.get("place"), 200)}
+
+
+def clean_approval(raw):
+    """{on, steps: [{id, name}]}: who has to say yes, in order."""
+    a, steps, seen = _dict(raw), [], set()
+    for x in _list(a.get("steps"))[:MAX_STEPS]:
+        if isinstance(x, dict):
+            sid = _s(x.get("id"), 12)
+            if not re.match(r"^[a-z0-9]{2,12}$", sid) or sid in seen:
+                sid = uid(6)
+            seen.add(sid)
+            steps.append({"id": sid, "name": _s(x.get("name"), 60) or "Approval"})
+    return {"on": bool(a.get("on")) and bool(steps), "steps": steps}
 
 
 def clean_settings(raw, blocks=None, idmap=None):
@@ -309,17 +349,36 @@ def clean_settings(raw, blocks=None, idmap=None):
         "copy_to_respondent": bool(s.get("copy_to_respondent")),
         "retention_days": _num(s.get("retention_days"), None, 1, 3650),
         "privacy_contact": _s(s.get("privacy_contact"), 300),
+        "purpose": _s(s.get("purpose"), 600, multiline=True),
+        "agree": bool(s.get("agree")) and bool(_s(s.get("purpose"), 600)),
+        "approval": clean_approval(s.get("approval")),
+        "doc": {"on": bool(_dict(s.get("doc")).get("on")), "when": "accepted" if _dict(s.get("doc")).get("when") == "accepted" else "sent"},
+        "members_only": bool(s.get("members_only")),
+        "member_block": _member_block(s, known, idmap),
+        "kiosk_idle": _num(s.get("kiosk_idle"), 60, 20, 600),
         "webhook": hook if hook.lower().startswith("https://") and URL_RE.match(hook) else "",
         "webhook_secret": _s(s.get("webhook_secret"), 80),
         "stripe_secret": _s(s.get("stripe_secret"), 120) if str(s.get("stripe_secret") or "").startswith("whsec_") else "",
     }
 
 
+def _member_block(s, known, idmap):
+    bid = _s(s.get("member_block"), 16)
+    bid = (idmap or {}).get(bid, bid)
+    return bid if known is None or bid in known else ""
+
+
 # ------------------------------------------------------------------------------------------- logic
+def session_text(o):
+    """One session as plain text: "Beginners · 2027-01-14 18:00 · Room 2"."""
+    when = " ".join(x for x in (o.get("date"), o.get("time")) if x)
+    return " · ".join(x for x in (o.get("label"), when, o.get("place")) if x) or "Session"
+
+
 def _opt_label(block, oid):
     for o in block.get("options") or []:
         if o["id"] == oid:
-            return o["label"]
+            return session_text(o) if block.get("type") == "session" else o["label"]
     if isinstance(oid, str) and oid.startswith("other:"):
         return oid[6:]
     return oid
@@ -554,14 +613,22 @@ def calc_values(blocks, answers, quiz_score=0):
 
 
 # ------------------------------------------------------------------------------------------- answers
-def check_answers(blocks, raw, files_ok=lambda keys: True):
-    """(clean answers, errors {block id: message}) for a submission. Hidden questions are dropped."""
+def group_size(block, blocks, answers):
+    """How many places a session answer takes: the number question it points at, else 1."""
+    by = (block.get("props") or {}).get("size_by")
+    n = _num((answers or {}).get(by), 1) if by else 1
+    return int(max(1, min(1000, n or 1)))
+
+
+def check_answers(blocks, raw, files_ok=lambda keys: True, no_pay=False):
+    """(clean answers, errors {block id: message}) for a submission. Hidden questions are dropped. no_pay: the person goes
+    on a waiting list, so nobody pays now."""
     raw = raw if isinstance(raw, dict) else {}
     vis = visible_ids(blocks, raw)
     clean, errors = {}, {}
     for b in blocks:
         t, bid = b["type"], b["id"]
-        if t not in INPUTS or t == "calc" or bid not in vis:
+        if t not in INPUTS or t == "calc" or bid not in vis or (t == "payment" and no_pay):
             continue
         v = raw.get(bid)
         opts = {o["id"] for o in b.get("options") or []}
@@ -594,6 +661,10 @@ def check_answers(blocks, raw, files_ok=lambda keys: True):
         elif t == "time":
             out = _s(v, 5)
             err = None if TIME_RE.match(out) else "time"
+        elif t == "session":
+            out = _s(v, 12)
+            if out not in opts:
+                err = "option"
         elif t in ("choice", "dropdown"):
             out = _s(v, 220)
             if out not in opts and not (b["props"].get("other") and out.startswith("other:") and len(out) > 6):
@@ -659,7 +730,7 @@ def display(block, value):
     if is_empty(value):
         return ""
     t = block["type"]
-    if t in ("choice", "dropdown"):
+    if t in ("choice", "dropdown", "session"):
         return str(_opt_label(block, value))
     if t in ("multi", "ranking"):
         return ", ".join(str(_opt_label(block, x)) for x in value)
@@ -689,7 +760,9 @@ def safety_problems(title, blocks, settings):
     for b in blocks:
         where = '"%s"' % ((b.get("label") or b["type"])[:50])
         texts.append((where, " ".join([b.get("label") or "", b.get("help") or "", b.get("placeholder") or ""] +
-                                      [o["label"] for o in b.get("options") or []])))
+                                      [o["label"] + " " + (o.get("place") or "") for o in b.get("options") or []])))
+    texts.append(("why you ask", settings.get("purpose") or ""))
+    texts += [("an approval step", x.get("name") or "") for x in (settings.get("approval") or {}).get("steps") or []]
     for e in settings.get("endings") or []:
         texts.append(("an ending", " ".join([e.get("title") or "", e.get("text") or "", e.get("button") or "",
                                               (e.get("event") or {}).get("title") or "", (e.get("event") or {}).get("place") or ""])))

@@ -493,8 +493,201 @@ for lang, label in (("fr", "Votre mot de passe"), ("es", "Tu contraseña"), ("de
     assert L.safety_problems("x", [{"type": "short", "label": label}], {"lang": lang}), label
 assert not L.safety_problems("Prise de parole", [{"type": "short", "label": "Votre temps de parole"}], {"lang": "fr"})
 
+# ---------------------------------------------------------------------------------- round 2: sessions, holds, waiting list
+Pl = M["Places"]
+later = (now + dt.timedelta(days=30)).date().isoformat()
+
+
+def send(slug, tk, answers, **meta):
+    as_user(None)
+    anvil.server.session.use(tk)
+    return call("submit_response", slug, tk, answers, dict({"ms": 9000, "proof": proof(slug, tk)}, **meta))
+
+
+def hold(slug, tk, answers):
+    as_user(None)
+    anvil.server.session.use(tk)
+    return call("hold_place", slug, tk, answers, {"proof": proof(slug, tk)})
+
+
+as_user(ana)
+sb = [{"type": "short", "id": "name", "label": "Name", "key": "name", "required": True}, {"type": "number", "id": "many", "label": "How many?", "props": {"min": 1, "max": 9}},
+      {"type": "session", "id": "sess", "label": "Which class?", "required": True, "props": {"size_by": "many"},
+       "options": [{"id": "s1", "label": "Beginners", "date": later, "time": "18:00", "place": "Room 2", "places": 2}, {"id": "s2", "label": "Old", "date": "2020-01-01", "places": 5}]}]
+sf = ok(call("create_form", "Class", sb, {"purpose": "To plan the class.", "agree": True, "retention_days": 90, "privacy_contact": "Ana, ana@club.example"}))["id"]
+ok(call("set_status", sf, "live"))
+srow = T.forms.get_by_id(sf)
+ss = srow["slug"]
+as_user(None)
+pub = call("get_public_form", ss)
+assert pub["places"]["sess"]["s1"] == {"left": 2, "past": False, "waiting": 0} and pub["places"]["sess"]["s2"]["past"] and pub["notice"]["v"] == 1
+A, B, C_, D = ["seat%s%s" % (x, "x" * 15) for x in "abcd"]
+assert send(ss, A, {"name": "Ann", "sess": "s1"})["errors"] == {"_agree": "required"}, "the reason has to be ticked when the owner asks for it"
+yes = {"notice": 1, "agreed": True}
+assert send(ss, A, {"name": "Ann", "sess": "s2"}, **yes)["errors"] == {"sess": "option"}, "a session that is over takes nobody"
+ra = ok(send(ss, A, {"name": "Ann", "sess": "s1"}, **yes))
+assert ra["seats"][0]["status"] == "booked" and len(ra["code"]) == 24 and ra["places"]["sess"]["s1"]["left"] == 1
+assert send(ss, A, {"name": "Ann", "sess": "s1"}, **yes)["already"], "the same visit twice is one answer"
+assert send(ss, B, {"name": "Bo", "many": 2, "sess": "s1"}, **yes)["errors"] == {"sess": "full_wait"}, "a group that doesn't fit is asked before it waits"
+rb = ok(send(ss, B, {"name": "Bo", "many": 2, "sess": "s1"}, wait=["sess"], **yes))
+assert rb["seats"][0]["status"] == "waiting"
+rc = ok(send(ss, C_, {"name": "Cy", "sess": "s1"}, **yes))
+assert rc["seats"][0]["status"] == "booked"
+mine = ok(call("get_mine", ra["code"]))["page"]
+assert mine["seats"][0]["status"] == "booked" and mine["agreed"]["purpose"] == "To plan the class." and mine["delete_on"] and "Bo" not in json.dumps(mine)
+bad(call("get_mine", "x" * 24)); bad(call("cancel_place", rc["code"], mine["seats"][0]["id"]), "nobody cancels somebody else's place")
+ok(call("cancel_place", ra["code"], mine["seats"][0]["id"]))
+assert ok(call("get_mine", rb["code"]))["page"]["seats"][0]["status"] == "waiting", "one place is not enough for two people"
+sc = call("get_mine", rc["code"])["page"]["seats"][0]["id"]
+ok(call("cancel_place", rc["code"], sc))
+pb = call("get_mine", rb["code"])["page"]["seats"][0]
+assert pb["status"] == "booked" and pb["moved"], "the next group moves up when enough places are free"
+as_user(ana)
+own = call("get_results", sf)["sessions"][0]
+assert own["taken"] == 2 and own["people"][0]["name"] == "Bo"
+as_user(bob)
+assert denied("set_place", sf, own["people"][0]["id"], "cancel") and denied("get_answer_extra", sf, call and T.responses.get(token=A).get_id())
+as_user(ana)
+ex = ok(call("get_answer_extra", sf, T.responses.get(token=A).get_id()))
+assert ex["proof"]["ticked"] and ex["proof"]["v"] == 1
+ok(call("save_form", sf, "Class", sb, {"purpose": "To plan the class and buy clay.", "agree": True, "retention_days": 300}))
+as_user(None)
+assert call("get_public_form", ss)["notice"]["v"] == 2
+as_user(ana)
+assert call("get_answer_extra", sf, T.responses.get(token=A).get_id())["proof"]["purpose"] == "To plan the class.", "proof keeps the words that person saw"
+T.responses.get(token=B)["submitted"] = T.responses.get(token=B)["started"] = now - dt.timedelta(days=95)
+as_user(None)
+call("get_public_form", ss)
+assert T.responses.get(token=B) is None, "the 90 days somebody was promised can't become 300"
+assert Pl.left(srow)["sess"]["s1"]["left"] == 0 and T.seats.get(form=srow, status="booked")["token"] == "", "their place still counts, without them"
+
+# holds: payment, both ways
+as_user(ana)
+hb = sb + [{"type": "payment", "id": "ppay", "label": "Pay", "required": True, "props": {"url": "https://buy.stripe.com/test_std", "amount": "$20"}}]
+hb[2] = dict(hb[2], options=[dict(hb[2]["options"][0], places=1)])
+hf = ok(call("create_form", "Paid class", hb, {"stripe_secret": "whsec_test123"}))["id"]
+ok(call("set_status", hf, "live"))
+hrow = T.forms.get_by_id(hf)
+hs = hrow["slug"]
+h1 = ok(hold(hs, A, {"name": "Ann", "sess": "s1"}))
+assert h1["minutes"] == 30 and h1["places"]["sess"]["s1"]["left"] == 0
+assert hold(hs, B, {"name": "Bo", "sess": "s1"})["errors"] == {"sess": "full_wait"}, "one hold takes the last place"
+paid = {"confirmed": True}
+assert send(hs, B, {"name": "Bo", "sess": "s1", "ppay": paid})["errors"] == {"sess": "full_wait"}, "ticking 'I paid' without Stripe's word doesn't jump the queue"
+w = ok(send(hs, B, {"name": "Bo", "sess": "s1"}, wait=["sess"]))
+assert w["seats"][0]["status"] == "waiting" and "ppay" not in w["answers"], "nobody pays for a waiting list"
+T.seats.get(form=hrow, token=A)["until"] = now - dt.timedelta(minutes=1)
+assert stripe_call(dict(evt, data={"object": dict(evt["data"]["object"], id="cs_a", client_reference_id=A)}), slug=hs).status == 200
+as_user(None)
+assert ok(call("get_mine", w["code"]))["page"]["seats"][0]["status"] == "waiting", "a paid hold doesn't run out"
+assert ok(send(hs, A, {"name": "Ann", "sess": "s1", "ppay": paid}))["seats"][0]["status"] == "booked"
+assert stripe_call(dict(evt, data={"object": dict(evt["data"]["object"], id="cs_c", client_reference_id=C_)}), slug=hs).status == 200
+assert ok(send(hs, C_, {"name": "Cy", "sess": "s1", "ppay": paid}))["seats"][0]["status"] == "booked", "whoever paid gets a place"
+assert [x["over"] for x in T.seats.search(form=hrow, token=C_)] == [True]
+as_user(ana)
+ok(call("delete_response", hf, T.responses.get(form=hrow, token=A).get_id())); ok(call("delete_response", hf, T.responses.get(form=hrow, token=C_).get_id()))
+as_user(None)
+page = call("get_mine", w["code"])["page"]
+assert page["seats"][0]["status"] == "booked" and page["pay"]["url"].endswith("client_reference_id=" + B), "moved up: now they can pay"
+assert send(hs, D, {"name": "Di", "sess": "s1"}, wait=["sess"])["ok"]
+spam = as_user(None) or call("submit_response", ss, "bot" + "z" * 15, {"name": "Bot", "sess": "s1"}, dict(yes, ms=9000))
+assert spam["ok"] is False or T.seats.get(token="bot" + "z" * 15)["status"] == "check", "a bot never takes a place"
+
+# ---------------------------------------------------------------------------------- approval steps
+as_user(ana)
+af = ok(call("create_form", "Trip money", nb, {"approval": {"on": True, "steps": [{"id": "st1", "name": "Teacher"}, {"id": "st2", "name": "Principal"}]}}))["id"]
+ok(call("set_status", af, "live"))
+arow = T.forms.get_by_id(af)
+l1 = ok(call("add_approver", af, "st1", "Mia Roy"))["links"][0]
+l2 = ok(call("add_approver", af, "st2", "Lou"))["links"][1]
+bad(call("add_approver", af, "nope", "X"))
+r1 = ok(send(arow["slug"], A, {"name1": "Ann", "come": "yes"}))
+assert r1["review"] == "waiting" and "approval" in call("get_public_form", arow["slug"])["form"]["settings"] and "Principal" not in json.dumps(call("get_public_form", arow["slug"]))
+q1, q2 = ok(call("get_review", l1["code"])), ok(call("get_review", l2["code"]))
+rid = q1["waiting"][0]["id"]
+assert len(q1["waiting"]) == 1 and q2["waiting"] == [] and q2["done"] == [], "the second step sees nothing before the first says yes"
+bad(call("review_decide", l2["code"], rid, "accept", "", 0))
+bad(call("review_decide", l1["code"], rid, "more", "", 0), "asking for more needs words")
+ok(call("review_decide", l1["code"], rid, "more", "Which day?", 0))
+bad(call("review_decide", l1["code"], rid, "accept", "", 0), "a decision on an old view is refused")
+pg = call("get_mine", r1["code"])["page"]["review"]
+assert pg["status"] == "more" and pg["log"][0]["note"] == "Which day?" and "Mia" not in json.dumps(pg), "the applicant reads the step, not who it was"
+ok(call("answer_review", r1["code"], "Friday")); bad(call("answer_review", r1["code"], "Again"))
+ok(call("review_decide", l1["code"], rid, "accept", "", 2)); bad(call("review_decide", l1["code"], rid, "decline", "", 2))
+assert len(call("get_review", l2["code"])["waiting"]) == 1
+as_user(ana)
+assert [f_["waiting"] for f_ in call("my_forms")["mine"] if f_["id"] == af] == [1]
+ok(call("team_decide", af, rid, "accept", "Have fun", 3))
+hist = call("get_answer_extra", af, rid)["log"]
+assert [h["what"] for h in hist] == ["more", "reply", "passed", "accepted"] and hist[0]["by"] == "Mia Roy" and hist[3]["how"] == "account"
+as_user(bob)
+assert denied("team_decide", af, rid, "decline", "", 4)
+as_user(ana)
+ok(call("end_link", af, l1["id"]))
+as_user(None)
+bad(call("get_review", l1["code"]), "an ended link opens nothing")
+
+# ---------------------------------------------------------------------------------- personal links, tablet link
+as_user(ana)
+bad(call("add_members", af, ["zoe@example.com"]))
+mem = ok(call("add_members", af, ["Zoe Martin", "Max"]))["members"]
+st = dict(arow["settings"], members_only=True, approval={"on": False})
+ok(call("save_form", af, "Trip money", arow["blocks"], st))
+as_user(None)
+assert call("get_public_form", arow["slug"])["closed"]
+op = call("get_public_form", arow["slug"], False, mem[0]["code"])
+assert op["member"] == "Zoe" and "Martin" not in json.dumps(op) and "Max" not in json.dumps(op), "a link shows one first name, nobody else"
+bad(send(arow["slug"], B, {"name1": "Zoe"}), "without a link nothing goes in")
+ok(send(arow["slug"], B, {"name1": "Zoe"}, member=mem[0]["code"])); bad(send(arow["slug"], C_, {"name1": "Zoe"}, member=mem[0]["code"]), "one answer per link")
+assert call("get_public_form", arow["slug"], False, mem[0]["code"])["closed"]
+as_user(ana)
+ms = call("get_links", af)["links"]
+assert [bool(m["answered"]) for m in ms] == [True, False]
+as_user(bob)
+assert denied("get_links", af) and denied("add_members", af, ["X"]) and denied("set_kiosk", af, True)
+as_user(ana)
+kk = ok(call("set_kiosk", af, True))["key"]
+as_user(None)
+assert call("get_public_form", arow["slug"], False, None, kk)["kiosk"] and call("get_public_form", arow["slug"], False, None, "wrong")["closed"]
+anvil.server.session.use("tablet")
+for i in range(9):
+    tk = "kiosk%015d" % i
+    ok(call("submit_response", arow["slug"], tk, {"name1": "K%d" % i}, {"ms": 9000, "proof": proof(arow["slug"], tk), "kiosk": kk}), "a tablet sends more than six in ten minutes")
+
+# ---------------------------------------------------------------------------------- documents
+as_user(ana)
+pdf = lambda extra=b"": anvil.BlobMedia("application/pdf", b"%PDF-1.4\n" + extra + b"\n%%EOF", name="waiver.pdf")  # noqa: E731
+bad(call("upload_doc", anvil.BlobMedia("application/pdf", b"MZ..", name="x.pdf"), af))
+bad(call("upload_doc", pdf(b"1 0 obj <</S /JavaScript /JS (app.alert(1))>>"), af), "no scripts")
+import zlib as _z  # noqa: E402
+packed = b"stream\n" + _z.compress(b"BT (Enter your card number) Tj ET") + b"\nendstream"
+bad(call("upload_doc", pdf(packed), af), "the phishing check reads the pages")
+bad(call("upload_doc", pdf(), af, "Please write your password here"))
+d1 = ok(call("upload_doc", pdf(b"BT (I accept the rules) Tj ET"), af))["doc"]
+m = ok(call("save_doc_map", af, {"marks": [{"q": "name1", "page": 0, "x": 0.2, "y": 5, "w": 0.3}, {"q": "evil", "page": 0}], "fields": {"Name": "name1", "Zip": "gone"}}))["doc"]["map"]
+assert len(m["marks"]) == 1 and m["marks"][0]["y"] == 1 and m["fields"] == {"Name": "name1"}
+bad(call("my_document", r1["code"]), "off until the owner turns it on")
+ok(call("save_form", af, "Trip money", arow["blocks"], dict(arow["settings"], doc={"on": True, "when": "sent"})))
+as_user(None)
+assert ok(call("my_document", r1["code"]))["doc"]["answers"]["name1"] == "Ann"
+assert M["Documents"].serve_doc(key=d1["key"]).status == 200 and M["Documents"].serve_doc(key="x").status == 404 and d1["key"] not in json.dumps(call("get_public_form", arow["slug"]))
+
+# ---------------------------------------------------------------------------------- fix-it suggestions, measured
+as_user(ana)
+ok(call("plan_trial", af, "drop", "Make this question optional", "rate1"))
+ok(call("save_form", af, "Trip money v2", arow["blocks"], arow["settings"]))
+assert arow["trials"][0]["at"] == "", "a save that leaves the question alone starts nothing"
+nb2 = [dict(b, required=True) if b["id"] == "rate1" else b for b in arow["blocks"]]
+ok(call("save_form", af, "Trip money v2", nb2, arow["settings"]))
+tr = call("get_results", af)["trials"][0]
+assert tr["at"] and tr["state"] == "few" and "Too few" in tr["say"]
+ok(call("drop_trial", af, tr["id"]))
+ok(call("delete_form", af)); ok(call("delete_form", sf)); ok(call("delete_form", hf))
+assert not [x for t_ in (T.seats, T.links, T.docs) for x in t_.search(is_demo=False)], "deleting a form deletes everything that hangs on it"
+
 PUBLIC = {"log_client_error", "session_ping", "get_me", "submit_feedback", "legal_state", "legal_accept", "get_public_form", "fill_progress", "upload_file",
-          "submit_response", "report_form", "get_live_results", "save_draft", "get_draft", "lifetime_status", "lifetime_confirm",}
+          "submit_response", "report_form", "get_live_results", "save_draft", "get_draft", "lifetime_status", "lifetime_confirm",
+          "hold_place", "get_mine", "cancel_place", "answer_review", "my_document", "get_review", "review_decide"}
 for name, (f, need) in sorted(anvil.server.CALLABLES.items()):
     if name in PUBLIC:
         continue
