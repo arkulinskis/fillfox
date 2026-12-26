@@ -29,8 +29,18 @@
     a[q('name').id] = 'Best SEO service'; a[q('email').id] = 'offers@example.com'; a[q('night').id] = q('night').options[0].id;
     await UI.api('submit_response', f.slug, FF.uid(24), a, { ms: 9000 });
     const cafe = '#results/' + by('democafe'), own = '#edit/' + mine;
-    return window.SEED = { forms: '#forms', results: cafe, dropoff: cafe + '/dropoff', compare: cafe + '/compare', answers: cafe + '/answers', edit: own, path: own + '/path', settings: own + '/settings',
-      spam: '#results/' + mine + '/spam', locked: '#results/' + mine + '/compare', profile: '#profile', live: '#f/' + f.slug };
+    // round 2: a course with places, approvals, member links and a kiosk link
+    const clay = by('democlay'), c = (await UI.api('duplicate_form', clay)).id;
+    await UI.api('set_status', c, 'live'); await UI.api('add_members', c, ['Zoe', 'Max', 'Amina']); await UI.api('add_approver', c, 'teach', 'Kim');
+    await UI.api('set_kiosk', c, true);
+    const g = await UI.api('get_form_edit', c), b = (k) => g.blocks.find((x) => x.key === k), tok = FF.uid(24), pub = await UI.api('get_public_form', g.slug);
+    const sent = await UI.api('submit_response', g.slug, tok, { [b('name').id]: 'Noor Example', [b('email').id]: 'noor@example.com', [b('group').id]: b('group').options[0].id },
+      { ms: 9000, proof: await FF.proof(pub.ticket, tok), notice: pub.notice ? pub.notice.v : 0 });
+    const course = '#edit/' + c, demo = '#results/' + clay;
+    const more = { places: demo + '/places', approvals: demo + '/approvals', members: '#results/' + c + '/members', build2: course, after: course + '/after', privacy: course + '/settings',
+      share: course + '/share', paper: '#paper', mine: '#my/' + sent.code };
+    return window.SEED = Object.assign(more, { forms: '#forms', results: cafe, dropoff: cafe + '/dropoff', compare: cafe + '/compare', answers: cafe + '/answers', edit: own, path: own + '/path', settings: own + '/settings',
+      spam: '#results/' + mine + '/spam', locked: '#results/' + mine + '/compare', profile: '#profile', live: '#f/' + f.slug });
   } catch (e) {
     return { error: String(e && e.message || e) };
   }

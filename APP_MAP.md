@@ -51,6 +51,13 @@ around them with an offset instead of whole files.
   (ticket, proof of work, spam reasons; status "spam" never counts), `Drafts.py` + `ff-fill.js` (finish later, encrypted in the
   browser; print; calendar), endings with rules (`Logic.pick_ending` = `FF.pickEnding`, keep both in step), `Lifetime.py` +
   `lifetime_config.py` ($49; `Forms.badge_off_allowed`). The public form loads no 3D (nd-stage.js fetches three.js only for a stage).
+- **New Dawn round 2 (2026-12-26):** tables `seats`, `links`, `docs`. `Places.py` (sessions, holds, waiting list, moving up; one
+  transaction per form row, never nested), `Mine.py` (`#my`), `Reviews.py` (`#review`, approval steps), `Links.py` (member and approver
+  links), `Notice.py` (why we ask, versions, proof, `sweep` = deletion), `Documents.py` (PDF and its map), `Trials.py` (before and
+  after of a tip), `QcTemplates.py` (plain pages; `tools/qc_templates.py` writes `ff-qc.js`). Engines: `ff-desk.js` (Results tabs Places,
+  Approvals, Members), `ff-mine.js`, `ff-kiosk.js`, `ff-paper.js` + `ff-ocr.js` (reader), `ff-doc.js` (PDF), `ff-words.js` (new words
+  in 6 languages). Pages: Mine, Review, Kiosk, Paper; Components/EngineView hosts the engines. The kiosk guard is in router.py.
+  Approvals and PDFs are free on one form (`Reviews.allowed`, `Documents.allowed`), more with lifetime access.
 - Tests: `tools/ui/smoke.js` only (every address signed out / member / admin, desktop + phone).
 <!-- /NOTES -->
 

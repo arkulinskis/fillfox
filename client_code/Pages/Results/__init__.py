@@ -113,6 +113,8 @@ class Results(ResultsTemplate):
             state.set_attr(link, "href", router.href("results", self._id, name))
             link.classes["on"] = name == self._tab
             state.set_attr(link, "aria-current", "page" if name == self._tab else None)
+            if name == self._tab:
+                ff.show_tab(link)
         self.erase_button.visible = self.delall_button.visible = not ro
 
     # ---- the "Only people who..." filter (summary, answers, unfinished and the CSV use it; drop-off counts everyone)

@@ -165,7 +165,7 @@
         '<a class="ui-btn ghost icon" href="#forms" data-go="forms" aria-label="Back to your forms">' + UI.icon('back') + '</a>' +
         '<span class="ttl" title="' + esc(S.title) + '">' + esc(S.title || 'Untitled form') + '</span>' + FF.statusBadge(S.status, S.open) +
         '<span class="ed-save">Saved</span>' +
-        '<nav class="ed-tabs" aria-label="Editor">' + TABS.map(function (t) { return '<a href="#edit/' + id + '/' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '">' + UI.icon(t[2]) + '<span class="lbl">' + t[1] + '</span></a>'; }).join('') + '</nav>' +
+        '<nav class="ed-tabs" aria-label="Editor">' + TABS.map(function (t) { return '<a href="#edit/' + id + '/' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '" aria-label="' + t[1] + '"' + (t[0] === tab ? ' aria-current="page"' : '') + '>' + UI.icon(t[2]) + '<span class="lbl">' + t[1] + '</span></a>'; }).join('') + '</nav>' +
         '<span class="ui-spacer"></span>' +
         '<button class="ui-btn ghost icon" data-undo aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)">' + UI.icon('undo') + '</button>' +
         '<button class="ui-btn ghost icon" data-redo aria-label="Redo (Ctrl+Shift+Z)" title="Redo (Ctrl+Shift+Z)">' + UI.icon('redo') + '</button>' +
@@ -555,7 +555,7 @@
       body.innerHTML = '<div class="ed-body" style="grid-template-columns:1fr"><div class="ed-two"><div>' +
         '<div class="ed-sec"><h3>' + (live ? 'Your form is live' : S.status === 'suspended' ? 'Paused after reports' : 'Not published yet') + '</h3>' +
           (live ? '<p class="muted">Anyone with the link can answer. ' + (S.open ? '' : '<b>It isn\'t taking answers right now</b> (closing date or answer limit).') + '</p>' +
-            '<div class="ed-link"><input type="text" readonly value="' + esc(url) + '" aria-label="Form link"><button class="ui-btn" data-copy="' + esc(url) + '">' + UI.icon('copy') + 'Copy</button><a class="ui-btn" href="' + esc(url) + '" target="_blank" rel="noopener">' + UI.icon('external') + '</a></div>' +
+            '<div class="ed-link"><input type="text" readonly value="' + esc(url) + '" aria-label="Form link"><button class="ui-btn" data-copy="' + esc(url) + '">' + UI.icon('copy') + 'Copy</button><a class="ui-btn" href="' + esc(url) + '" target="_blank" rel="noopener" aria-label="Open the form">' + UI.icon('external') + '</a></div>' +
             '<div class="ed-qr" style="margin-top:14px"><div data-qr></div><div class="ui-stack" style="margin:0"><button class="ui-btn sm" data-qrdl>' + UI.icon('download') + 'Download QR code</button>' +
             '<button class="ui-btn sm" data-status="closed">' + UI.icon('lock') + 'Stop taking answers</button><button class="ui-btn sm ghost" data-status="draft">Unpublish</button></div></div>'
             : S.status === 'suspended' ? '<p class="muted">People reported this form, so it was paused. An admin will look at it.</p>'
@@ -565,7 +565,7 @@
           (s.public_results ? tog('results_on_end', 'Link to it from the thank-you screen', 'People see “See what others answered” after sending.') +
             (counted ? '' : '<p class="small" style="color:var(--c-warn)">This form has no choice, yes/no, rating or scale questions yet, so the page will be empty.</p>') +
             '<div class="ed-link"><input type="text" readonly value="' + esc(rurl) + '" aria-label="Live results link"><button class="ui-btn" data-copy="' + esc(rurl) + '">' + UI.icon('copy') + 'Copy</button><a class="ui-btn" href="' + esc(rurl) + '" target="_blank" rel="noopener" aria-label="Open the live results page">' + UI.icon('external') + '</a></div>' : '') + '</div>' +
-        '<div class="ed-sec"><h3>Embed on your website</h3><p class="muted">Paste this where the form should appear. It resizes itself to fit.</p><textarea class="ed-code" readonly data-embed>' + esc(embed) + '</textarea>' +
+        '<div class="ed-sec"><h3>Embed on your website</h3><p class="muted">Paste this where the form should appear. It resizes itself to fit.</p><textarea class="ed-code" readonly data-embed aria-label="Embed code">' + esc(embed) + '</textarea>' +
           '<div class="ui-row" style="margin-top:8px"><button class="ui-btn sm" data-copy-el="[data-embed]">' + UI.icon('code') + 'Copy embed code</button></div></div>' +
         '<div class="ed-sec"><h3>Pre-filled link</h3><p class="muted">Fill in answers for people (or hidden fields like <code>source</code>), then share this link.</p><div data-pf>' +
           prefill.slice(0, 12).map(function (b) { return '<label class="ed-field"><span>' + esc(b.label || b.key) + ' <em>{' + esc(b.key) + '}</em></span><input type="text" data-pf-key="' + esc(b.key) + '" placeholder="' + (FF.hasOptions(b) ? 'an option\'s text' : b.type === 'yesno' ? 'yes or no' : '') + '"></label>'; }).join('') +

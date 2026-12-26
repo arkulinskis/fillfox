@@ -191,3 +191,14 @@ def tr(lang):
     """The public-form words in a form's language (FF.T in ffr.js), as a dict."""
     t = window.FF.T
     return py(t[lang] if lang in ("en", "fr", "es", "de", "pt", "lv") else t.en)
+
+
+def show_tab(link):
+    """On a phone the row of tabs scrolls sideways: bring the open one into view (after the page is drawn)."""
+    node = anvil.js.get_dom_node(link)
+
+    def later(*args):
+        nav = node.closest(".ui-tabs")
+        if nav:
+            nav.scrollLeft = max(0, node.offsetLeft - nav.offsetLeft - 40)
+    window.setTimeout(later, 60)

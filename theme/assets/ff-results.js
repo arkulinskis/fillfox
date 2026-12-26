@@ -140,7 +140,7 @@
     steps.push(['✓', 'Sent their answers', fu.complete]);
     var worst = -1, worstDrop = 0;
     for (var i = 2; i < steps.length; i++) { var d = steps[i - 1][2] - steps[i][2]; if (d > worstDrop) { worstDrop = d; worst = i; } }
-    var max = Math.max(steps[0][2], 1);
+    var max = Math.max(steps[0][2], steps[1][2], 1);
     return {
       started: fu.starts,
       callout: worst > 0 && fu.starts ? { title: 'Most people leave at “' + steps[worst][1] + '”',
