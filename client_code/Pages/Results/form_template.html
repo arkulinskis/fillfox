@@ -39,6 +39,9 @@
           <a anvil:name="tab_dropoff" href="#forms"><i class="ic ic-funnel"></i>Drop-off</a>
           <a anvil:name="tab_compare" href="#forms"><i class="ic ic-users"></i>Compare</a>
           <a anvil:name="tab_unfinished" href="#forms"><i class="ic ic-clock"></i>Unfinished <anvil-component type="Label" name="n_unfinished" prop:role='["tab-count"]'></anvil-component></a>
+          <a anvil:name="tab_places" href="#forms"><i class="ic ic-date"></i>Places <anvil-component type="Label" name="n_places" prop:role='["tab-count"]'></anvil-component></a>
+          <a anvil:name="tab_approvals" href="#forms"><i class="ic ic-check"></i>Approvals <anvil-component type="Label" name="n_approvals" prop:role='["tab-count"]'></anvil-component></a>
+          <a anvil:name="tab_members" href="#forms"><i class="ic ic-team"></i>Members <anvil-component type="Label" name="n_members" prop:role='["tab-count"]'></anvil-component></a>
           <a anvil:name="tab_spam" href="#forms"><i class="ic ic-shield"></i>Spam <anvil-component type="Label" name="n_spam" prop:role='["tab-count"]'></anvil-component></a>
         </nav>
         <div class="rs-filter" anvil:name="filter_bar" role="group" aria-label="Filter the answers">
@@ -101,12 +104,15 @@
               <h2 class="rs-coach-h"><i class="ic ic-bulb"></i>How to get more people to finish</h2>
               <anvil-component type="Label" name="coach_note" prop:role='["fine-print"]'></anvil-component>
               <anvil-component type="RepeatingPanel" name="coach_panel" prop:item_template="Fillfox.Items.CoachTip" prop:role='["rs-coach-list"]'></anvil-component>
+              <anvil-component type="Fillfox.Components.EngineView" name="trials_view"></anvil-component>
             </div>
           </div>
           <div class="ui-empty" anvil:name="no_starts"><i class="ic ic-funnel"></i><h2>Nobody has started yet</h2><p>Once people open the form, you'll see where they stop.</p></div>
         </div>
 
         <div anvil:name="compare_part"><anvil-component type="Fillfox.Components.CompareView" name="compare_view"></anvil-component></div>
+
+        <anvil-component type="Fillfox.Components.EngineView" name="desk_view"></anvil-component>
 
         <div anvil:name="spam_part">
           <anvil-component type="Label" name="spam_note" prop:role='["fine-print"]'></anvil-component>

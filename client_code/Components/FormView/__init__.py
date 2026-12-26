@@ -20,10 +20,10 @@ class FormView(FormViewTemplate):
         self._todo = lambda: window_render(self.dom_nodes["host"], form, mode)
         self._draw()
 
-    def show_public(self, form, preview=False, embed=False, on_report=None, ticket=None):
+    def show_public(self, form, preview=False, embed=False, on_report=None, ticket=None, more=None):
         def go():
             return anvil.js.window.FF.publicForm.mount(self.dom_nodes["host"], ff.js(form), bool(preview), bool(embed),
-                                                       on_report or (lambda: None), ff.js(ticket) if ticket else None)
+                                                       on_report or (lambda: None), ff.js(ticket) if ticket else None, ff.js(more or {}))
         self._todo = go
         self._draw()
 

@@ -19,6 +19,9 @@ class FormCard(FormCardTemplate):
         self.status_badge.role = ["badge"] + (["badge-" + colour] if colour else [])
         self.focus_badge.visible = f.get("layout") == "focus"
         self.quiz_badge.visible = bool(f.get("quiz"))
+        self.dom_nodes["waiting"].style.display = "" if f.get("waiting") and not viewer else "none"
+        self.dom_nodes["waiting"].textContent = "%d to decide" % (f.get("waiting") or 0)
+        self.dom_nodes["waiting"].href = router.href("results", f["id"], "approvals")
         if f.get("demo"):
             self.owner_badge.text = "Example · " + (f.get("owner") or "")
         elif f.get("role") == "editor":

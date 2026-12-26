@@ -29,6 +29,7 @@
     ranking:   { label: 'Ranking',          icon: 'rank',     group: 'Choices',   input: true, hint: 'Put in order' },
     file:      { label: 'File upload',      icon: 'upload',   group: 'Special',   input: true, hint: 'Up to 10 MB' },
     signature: { label: 'Signature',        icon: 'pen',      group: 'Special',   input: true, hint: 'Draw or type' },
+    session:   { label: 'Sessions with places', icon: 'date', group: 'Choices',   input: true, hint: 'Closes when full, waiting list' },
     consent:   { label: 'Consent box',      icon: 'consent',  group: 'Special',   input: true, hint: 'Agree to terms' },
     hidden:    { label: 'Hidden field',     icon: 'eyeoff',   group: 'Special',   input: true, hint: 'Filled from the link' },
     calc:      { label: 'Calculation',      icon: 'calc',     group: 'Special',   input: true, hint: 'Prices, scores' },
@@ -70,10 +71,22 @@
     if (type === 'file') b.props.max_files = 1;
     if (type === 'calc') b.props = { formula: '', show: true, decimals: 2, prefix: '' };
     if (type === 'heading') b.props.size = 'h2';
+    if (type === 'session') { b.options = [FF.newSession(1), FF.newSession(2)]; b.props = { waitlist: true, size_by: '' }; b.required = true; if (!label) b.label = 'Which session?'; }
     if (type === 'consent' && !label) b.label = 'I agree to the terms.';
     if (type === 'payment') { b.props = { url: '', amount: '', button: '', by: '', links: {}, amounts: {} }; if (!label) b.label = 'Payment'; b.required = true; }
     return b;
   };
+  FF.newSession = function (n) { return { id: FF.uid(6), label: 'Session ' + n, date: '', time: '', minutes: null, place: '', places: 10 }; };
+  /* One session as plain text (same as Logic.session_text), and its day and time as people read them. */
+  FF.sessionText = function (o) { return [o.label, [o.date, o.time].filter(Boolean).join(' '), o.place].filter(Boolean).join(' · ') || 'Session'; };
+  FF.sessionWhen = function (o, lang) {
+    if (!o.date) return o.time || '';
+    var d = o.date.split('-').map(Number), tm = (o.time || '').split(':').map(Number), at = new Date(d[0], d[1] - 1, d[2], tm[0] || 0, tm[1] || 0), f = { weekday: 'long', day: 'numeric', month: 'long' };
+    if (o.time) { f.hour = 'numeric'; f.minute = '2-digit'; }
+    return at.toLocaleString(lang || 'en', f);
+  };
+  /* How many places an answer takes: the number question the session points at, else 1. */
+  FF.groupSize = function (b, answers) { var n = b.props && b.props.size_by ? parseFloat(answers[b.props.size_by]) : 1; return Math.max(1, Math.min(1000, Math.floor(n) || 1)); };
   FF.keyed = function (blocks) { var m = {}; blocks.forEach(function (b) { if (FF.isInput(b)) m[b.key] = b; }); return m; };
 
   /* ------------------------------------------------------------------ logic (same rules as Logic.visible_ids) */
@@ -81,7 +94,7 @@
   FF.isEmpty = function (v) { return v == null || v === '' || v === false || (Array.isArray(v) && !v.length) || (typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length); };
   function optLabel(b, id) {
     var o = (b.options || []).filter(function (x) { return x.id === id; })[0];
-    if (o) return o.label;
+    if (o) return b.type === 'session' ? FF.sessionText(o) : o.label;
     return typeof id === 'string' && id.indexOf('other:') === 0 ? id.slice(6) : id;
   }
   FF.optLabel = optLabel;
@@ -224,7 +237,7 @@
   FF.display = function (b, v, words) {
     if (!b || FF.isEmpty(v)) return '';
     var t = b.type;
-    if (t === 'choice' || t === 'dropdown') return String(optLabel(b, v));
+    if (t === 'choice' || t === 'dropdown' || t === 'session') return String(optLabel(b, v));
     if (t === 'multi' || t === 'ranking') return v.map(function (x) { return optLabel(b, x); }).join(', ');
     if (t === 'yesno') return v === 'yes' ? (words ? words.yes : 'Yes') : (words ? words.no : 'No');
     if (t === 'signature') return v.kind === 'type' ? 'Signed: ' + v.name : 'Signed (drawing)';
@@ -308,19 +321,19 @@
     }
     var req = /\*\s*$/.test(raw); var label = raw.replace(/\s*\*\s*$/, '');
     var t = 'short';
-    if (/\be-?mail\b/.test(low)) t = 'email';
-    else if (/\b(phone|mobile|cell)\b/.test(low)) t = 'phone';
+    if (/\be-?mail\b|\bcourriel\b/.test(low)) t = 'email';
+    else if (/\b(tele)?phone\b|\b(mobile|cell|cellulaire)\b|t[eé]l[eé]phone|\bt[eé]l\b/.test(low)) t = 'phone';
     else if (/\b(website|url|link|portfolio|linkedin)\b/.test(low)) t = 'url';
-    else if (/\b(date|birthday|when (did|will|do)|deadline|start date|day of)\b/.test(low)) t = 'date';
-    else if (/\b(what time|time of)\b/.test(low)) t = 'time';
+    else if (/\b(date|birthday|when (did|will|do)|deadline|start date|day of|n[eé]e? le)\b/.test(low)) t = 'date';
+    else if (/\b(what time|time of|[aà] quelle heure|heure)\b/.test(low)) t = 'time';
     else if (/\b(how likely|recommend)\b/.test(low)) t = 'scale';
     else if (/\b(rate|rating|how (good|satisfied|happy)|stars?)\b/.test(low)) t = 'rating';
-    else if (/\b(how many|number of|how much|age|budget|quantity|amount|price)\b/.test(low)) t = 'number';
-    else if (/^(do|did|are|is|have|has|will|would|can|could|should)\b.*\?$/.test(low) && low.length < 90) t = 'yesno';
+    else if (/\b(how many|number of|how much|age|budget|quantity|amount|price|combien|nombre d|quantit[eé]|montant)\b|(^|\s)[aâ]ge\b/.test(low)) t = 'number';
+    else if (/^(do|did|are|is|have|has|will|would|can|could|should|avez[- ]vous|[eê]tes[- ]vous|est-ce que|voulez-vous)\b.*\?$/.test(low) && low.length < 90) t = 'yesno';
     else if (/\b(upload|attach|cv|resume|résumé|screenshot)\b/.test(low)) t = 'file';
-    else if (/\b(sign here|signature)\b/.test(low)) t = 'signature';
-    else if (/\b(i agree|i accept|i consent)\b/.test(low)) t = 'consent';
-    else if (/\b(describe|tell us|explain|anything else|comments?|feedback|why|message|details|notes?)\b/.test(low) || label.length > 90) t = 'long';
+    else if (/\b(sign here|signature|signez)\b/.test(low)) t = 'signature';
+    else if (/\b(i agree|i accept|i consent|j[’']accepte|j[’']autorise|je consens)\b/.test(low)) t = 'consent';
+    else if (/\b(describe|tell us|explain|anything else|comments?|feedback|why|message|details|notes?|commentaires?|remarques?|d[eé]crivez|pr[eé]cisez|pourquoi|allerg(y|ies|ie))\b/.test(low) || label.length > 90) t = 'long';
     else if (!/[?:]$/.test(raw) && raw.split(' ').length > 9) return mk('text', raw);
     var out = mk(t, label);
     out.required = req;
@@ -356,6 +369,7 @@
     [/\b(credit|debit) ?card (number|no)\b|\bcard number\b|\bcvv\b|\bcvc\b|\bsecurity code\b/i, 'payment card numbers'],
     [/\bone[- ]time (code|password)\b|\b2fa code\b|\bverification code\b|\botp\b/i, 'one-time codes'],
     [/\bsocial security\b|\bssn\b|\bsocial insurance number\b|\bsin number\b/i, 'social security / insurance numbers'],
+    [/\b(votre|num[eé]ro de|no de|n° de|your|enter) nas\b|\bnas ?:/i, 'social security / insurance numbers'],
     [/\bseed phrase\b|\brecovery phrase\b|\bprivate key\b|\bwallet phrase\b/i, 'wallet recovery phrases'],
     [/\b(verify|confirm|validate) your (account|mailbox|email account|identity)\b|\bmailbox (upgrade|quota)\b|\baccount (suspended|deactivat)/i, 'account-verification wording'],
     [/\b(log ?in|sign ?in) (to|with) (your )?(microsoft|office ?365|outlook|google|gmail|apple|icloud|paypal|amazon|netflix|bank|desjardins|rbc|td|bmo|scotiabank|cra|irs)\b/i, 'sign-in wording for another company'],
@@ -370,17 +384,20 @@
   ];
   // "parole" is a password in Latvian but speech in French, so it counts only in Latvian forms
   var SENSITIVE_LV = [[/(^|[^a-zāčēģīķļņšūž])parol(e|es|i|ē)(?![a-zāčēģīķļņšūž])/i, 'passwords']];
+  /* What a text asks for that no form may, or '' */
+  FF.sensitive = function (text) { var hit = SENSITIVE.filter(function (p) { return p[0].test(String(text || '')); })[0]; return hit ? hit[1] : ''; };
   /* [{level: 'block'|'warn'|'tip', text, id}] */
   FF.doctor = function (form) {
     var out = [], blocks = form.blocks || [], s = form.settings || {};
     var add = function (level, text, id) { out.push({ level: level, text: text, id: id || null }); };
     var all = [['title', form.title || ''], ['description', s.description || '']];
     blocks.forEach(function (b) {
-      all.push([b.id, [b.label, b.help, b.placeholder].concat((b.options || []).map(function (o) { return o.label; })).join(' ')]);
+      all.push([b.id, [b.label, b.help, b.placeholder].concat((b.options || []).map(function (o) { return o.label + ' ' + (o.place || ''); })).join(' ')]);
     });
     var flagged = {};
     (s.endings || []).forEach(function (e) { all.push(['ending', [e.title, e.text, e.button, (e.event || {}).title, (e.event || {}).place].join(' ')]); });
     all.push(['ending', s.button || '']);
+    all.push(['ending', [s.purpose || ''].concat(((s.approval || {}).steps || []).map(function (x) { return x.name; })).join(' ')]);
     all.forEach(function (x) {
       SENSITIVE.concat(s.lang === 'lv' ? SENSITIVE_LV : []).forEach(function (p) {
         if (p[0].test(x[1]) && !flagged[p[1]]) { flagged[p[1]] = 1; add('block', 'Asks for ' + p[1] + '. Fillfox won\'t publish forms that collect these: it\'s how phishing works.', ['title', 'description', 'ending'].indexOf(x[0]) >= 0 ? null : x[0]); }
@@ -400,6 +417,14 @@
         if (pp.by) { var src = blocks.filter(function (x) { return x.id === pp.by; })[0]; var missing = src ? (src.options || []).filter(function (o) { return !FF.STRIPE.test((pp.links || {})[o.id] || ''); }).length : 1;
           if (missing) add('warn', UI.plural(missing, 'option') + ' of “' + (src ? src.label : 'the question') + '” ' + (missing === 1 ? 'has' : 'have') + ' no Stripe link: people who pick ' + (missing === 1 ? 'it' : 'them') + ' can\'t pay.', b.id); }
       }
+      if (b.type === 'session') {
+        if (!(b.options || []).length) add('warn', 'A session question has no sessions yet.', b.id);
+        else if ((b.options || []).some(function (o) { return !(o.places > 0); })) add('warn', 'A session in “' + (b.label || 'Sessions') + '” has 0 places, so nobody can pick it.', b.id);
+        if (blocks.slice(0, i).some(function (x) { return x.type === 'payment'; })) add('warn', 'The payment comes before the sessions. Put it after them, so a place is held before people pay.', b.id);
+      }
+      if (/\[[^\]]{3,60}\]/.test([b.label, b.help].join(' '))) add('warn', 'Replace the text in [brackets] in “' + String(b.label || '').slice(0, 50) + '”.', b.id);
+      if (b.type === 'consent' && b.props.check) add('warn', 'This consent wording is an example. Have it checked by the person responsible for personal information, or a lawyer. Then remove this note in the block.', b.id);
+      if (FF.isInput(b) && /ramq|assurance[- ]maladie|health (card|insurance) number|medicare number/i.test(b.label || '')) add('warn', '“' + String(b.label).slice(0, 50) + '” asks for a health card number. Only ask if the law lets you and you really need it on a form.', b.id);
       if (b.logic && b.logic.rules) b.logic.rules.forEach(function (r) {
         var j = -1; blocks.forEach(function (x, k) { if (x.id === r.q) j = k; });
         if (j < 0) add('warn', 'A rule points at a question that was deleted.', b.id);
@@ -411,6 +436,8 @@
       var graded = blocks.filter(function (b) { return (b.correct && b.correct.length) || (b.props && b.props.accept && b.props.accept.length); });
       if (!graded.length) add('warn', 'Quiz mode is on, but no question has a correct answer yet.');
     }
+    if (/\[[^\]]{3,60}\]/.test((s.purpose || '') + ' ' + (s.privacy_contact || ''))) add('warn', 'Replace the text in [brackets] under Settings, Data and privacy.');
+    if (!s.purpose && inputs.some(function (b) { return ['email', 'phone', 'signature', 'file'].indexOf(b.type) >= 0; })) add('tip', 'Say why you ask (Settings, Data and privacy). People answer more easily, and privacy laws ask for it.');
     var req = inputs.filter(function (b) { return b.required; }).length;
     if (inputs.length >= 6 && req === inputs.length) add('tip', 'Every question is required. Making a few optional usually means more people finish.');
     if (s.accent && FF.contrast(s.accent, '#ffffff') < 3) add('tip', 'Your accent colour is pale: buttons get dark text so they stay readable.');
@@ -467,15 +494,16 @@
   }
   /* Fresh ids and keys every time a template is used. */
   FF.instantiate = function (tpl) {
-    var map = {}, blocks = [];
+    var map = {}, omap = {}, blocks = [];
     tpl.blocks.forEach(function (src) {
       var b = JSON.parse(JSON.stringify(src));
       var id = FF.uid(); map[b.id || id] = id; b.id = id;
       if (FF.TYPES[b.type].input) { b.required = !!b.required; b.placeholder = b.placeholder || ''; b.key = b.key || FF.keyFor(b.label, blocks.filter(FF.isInput).map(function (x) { return x.key; })); }
-      if (b.options) b.options.forEach(function (o) { var old = o.id; o.id = FF.uid(6); if (b.correct) b.correct = b.correct.map(function (c) { return c === old ? o.id : c; }); });
+      if (b.options) b.options.forEach(function (o) { var old = o.id; o.id = FF.uid(6); omap[b.id + '/' + old] = o.id; if (b.correct) b.correct = b.correct.map(function (c) { return c === old ? o.id : c; }); });
       blocks.push(b);
     });
-    blocks.forEach(function (b) { if (b.logic) b.logic.rules.forEach(function (r) { r.q = map[r.q] || r.q; if (r.optIndex != null) { var tb = blocks.filter(function (x) { return x.id === r.q; })[0]; r.v = tb.options[r.optIndex].id; delete r.optIndex; } }); });
+    blocks.forEach(function (b) { if (b.logic) b.logic.rules.forEach(function (r) { r.q = map[r.q] || r.q; r.v = omap[r.q + '/' + r.v] || r.v; if (r.optIndex != null) { var tb = blocks.filter(function (x) { return x.id === r.q; })[0]; r.v = tb.options[r.optIndex].id; delete r.optIndex; } }); });
+    blocks.forEach(function (b) { if (b.props && b.props.size_by) b.props.size_by = map[b.props.size_by] || ''; });
     var settings = JSON.parse(JSON.stringify(tpl.settings || {}));
     (settings.endings || []).forEach(function (e) { if (e.logic) e.logic.rules.forEach(function (r) { r.q = map[r.q] || r.q; }); });
     return { title: tpl.title, blocks: blocks, settings: settings };

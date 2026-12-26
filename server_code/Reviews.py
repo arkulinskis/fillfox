@@ -139,7 +139,7 @@ def get_review(code):
         elif any(e["step"] == step["name"] for e in r["review_log"] or []):
             done.append(r)
     blocks = f["blocks"] or []
-    return C.ok(form={"title": f["title"], "blocks": L.public_blocks(blocks), "settings": {"accent": (f["settings"] or {}).get("accent"), "quiz": False}},
+    return C.ok(form={"title": f["title"], "blocks": L.public_blocks(blocks), "settings": {"accent": (f["settings"] or {}).get("accent"), "lang": (f["settings"] or {}).get("lang"), "quiz": False}},
                 step=step["name"], who=link["name"], last=step["id"] == steps_of(f)[-1]["id"],
                 waiting=[dict(Results.review_view(r), **_item(f, r)) for r in waiting[:200]],
                 done=[dict(Results.review_view(r), **_item(f, r)) for r in done[-50:][::-1]], file_base=anvil.server.get_api_origin() + "/file")

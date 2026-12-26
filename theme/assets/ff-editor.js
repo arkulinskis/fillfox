@@ -1,9 +1,9 @@
-/* ff-editor.js: the whole form editor (Build, Design, Settings, Share) as one engine, unchanged from the JavaScript
+/* ff-editor.js: the whole form editor (Build, Path, Design, After, Settings, Share) as one engine, unchanged from the JavaScript
    version (web/pages/edit.html) except that it is FF.editor(view, {args: [id, tab]}) -> {ready, destroy} instead of
    a page. Components/Editor mounts it; its server calls go through UI.api (ff-ui.js -> client_code/ff.py bridge). */
 (function () {
   var esc = UI.esc;
-  var TABS = [['build', 'Build', 'edit'], ['path', 'Path', 'branch'], ['design', 'Design', 'palette'], ['settings', 'Settings', 'gear'], ['share', 'Share', 'share']];
+  var TABS = [['build', 'Build', 'edit'], ['path', 'Path', 'branch'], ['design', 'Design', 'palette'], ['after', 'After', 'check'], ['settings', 'Settings', 'gear'], ['share', 'Share', 'share']];
 
   /* ------------------------------------------------------------------ one block in the editor */
   function optRows(b, quiz) {
@@ -16,6 +16,18 @@
         (quiz && b.type !== 'ranking' ? '<button type="button" class="ok' + (correct ? ' on' : '') + '" data-correct title="Correct answer" aria-pressed="' + correct + '">' + UI.icon('check') + '</button>' : '') +
         '<button type="button" class="x" data-rmopt aria-label="Remove option">' + UI.icon('x') + '</button></div>';
     }).join('');
+  }
+  /* sessions: one row each, with its day, length, place and number of places */
+  function sessRows(b, S) {
+    var f = function (o, k, label, type, extra) { return '<label class="s-' + k + '"><span>' + label + '</span><input type="' + type + '" data-f="sess" data-k="' + k + '" value="' + esc(o[k] == null ? '' : o[k]) + '" ' + (extra || '') + '></label>'; };
+    var nums = S.blocks.filter(function (x) { return x.type === 'number'; }), p = b.props || {};
+    return '<div class="ed-mock">' + (b.options || []).map(function (o, i) {
+      var n = (S.seats || {})[o.id] || 0;
+      return '<fieldset class="ed-sess" data-opt="' + esc(o.id) + '"><legend>Session ' + (i + 1) + (n ? ' · ' + UI.plural(n, 'person', 'people') + ' in' : '') + '</legend>' + f(o, 'label', 'Name', 'text', 'maxlength="200"') + f(o, 'date', 'Date', 'date') + f(o, 'time', 'Starts', 'time') + f(o, 'minutes', 'Minutes', 'number', 'min="5" max="10080"') +
+        f(o, 'place', 'Where', 'text', 'maxlength="200"') + f(o, 'places', 'Places', 'number', 'min="0" max="100000"') + '<button type="button" class="ui-btn ghost icon" data-rmsess aria-label="Remove session ' + (i + 1) + '">' + UI.icon('x') + '</button></fieldset>';
+    }).join('') + ((b.options || []).length < 60 ? '<div class="ui-row" style="gap:12px"><button type="button" class="ed-linkbtn" data-addsess>' + UI.icon('plus') + 'Add a session</button><button type="button" class="ed-linkbtn" data-weekly>' + UI.icon('copy') + 'Same again a week later</button></div>' : '') + '</div>' +
+      '<div class="ed-props"><label><input type="checkbox" data-f="propb" data-k="waitlist"' + (p.waitlist !== false ? ' checked' : '') + '> Waiting list when full</label>' +
+      '<label>Places per answer <select data-f="prop" data-k="size_by"><option value="">1</option>' + nums.map(function (x) { return '<option value="' + x.id + '"' + (p.size_by === x.id ? ' selected' : '') + '>the number in “' + esc((x.label || x.key).slice(0, 40)) + '”</option>'; }).join('') + '</select></label></div>';
   }
   function props(b, S) {
     var p = b.props || {}, quiz = S.settings.quiz;
@@ -32,6 +44,7 @@
       case 'file': return '<div class="ed-props">' + num('max_files', 'Up to', 1, 5) + '<span>files · 10 MB each</span></div>';
       case 'multi': return '<div class="ed-props">' + num('min', 'Pick at least', 0) + num('max', 'at most', 0) + chk('other', 'Allow “Other”') + chk('shuffle', 'Shuffle') + '</div>';
       case 'choice': return '<div class="ed-props">' + chk('other', 'Allow “Other”') + chk('shuffle', 'Shuffle') + '</div>';
+      case 'consent': return p.check ? '<div class="ed-props"><label><input type="checkbox" data-f="checked"> This wording has been checked by the person responsible for personal information, or a lawyer</label></div>' : '';
       case 'dropdown': case 'ranking': return '<div class="ed-props">' + chk('shuffle', 'Shuffle') + '</div>';
       case 'heading': return '<div class="ed-props"><label>Size <select data-f="prop" data-k="size"><option value="h2"' + (p.size !== 'h3' ? ' selected' : '') + '>Large</option><option value="h3"' + (p.size === 'h3' ? ' selected' : '') + '>Small</option></select></label></div>';
       case 'image': return '<div class="ed-props">' + txt('url', 'Image address', 'https://...', true) + txt('alt', 'Description for screen readers', 'A bowl of ramen', true) + '</div>';
@@ -65,7 +78,8 @@
     else if (b.type === 'divider') label = '<hr class="ui-rule" style="margin:10px 0">';
     else label = '<input class="lab" data-f="label" value="' + esc(b.label) + '" placeholder="' + esc(b.type === 'page' ? 'Page title (optional)' : b.type === 'heading' ? 'Heading' : b.type === 'calc' ? 'Total' : b.type === 'image' ? 'Caption (optional)' : 'Type your question') + '" aria-label="' + esc(T.label) + ' text" maxlength="600">';
     var body = '';
-    if (FF.hasOptions(b)) {
+    if (b.type === 'session') body = sessRows(b, S);
+    else if (FF.hasOptions(b)) {
       body = '<div class="ed-mock">' + optRows(b, quiz) + '<div class="ui-row" style="gap:12px"><button type="button" class="ed-linkbtn" data-addopt>' + UI.icon('plus') + 'Add option</button>' +
         '<button type="button" class="ed-linkbtn" data-bulk>' + UI.icon('paste') + 'Paste many</button><button type="button" class="ed-linkbtn" data-lists>' + UI.icon('globe') + 'Use a list</button>' +
         (b.type !== 'ranking' ? '<button type="button" class="ed-linkbtn" data-vals>' + UI.icon('calc') + 'Values</button>' : '') + '</div></div>';
@@ -95,7 +109,7 @@
   /* ------------------------------------------------------------------ the page */
   FF.editor = function (view, ctx) {
     var id = ctx.args[0], tab = TABS.some(function (t) { return t[0] === ctx.args[1]; }) ? ctx.args[1] : 'build';
-    var S = null, hist = [], fut = [], saveTimer = null, histTimer = null, saving = false, dirty = false, menu = null, prevTimer = null, prevCtl = null, pathCtl = null;
+    var S = null, hist = [], fut = [], saveTimer = null, histTimer = null, saving = false, dirty = false, menu = null, prevTimer = null, prevCtl = null, pathCtl = null, sub = null;
     view.innerHTML = '<div class="ui-wrap"><div class="ui-skel" style="height:420px"></div></div>';
 
     function snap() { return JSON.stringify({ title: S.title, blocks: S.blocks, settings: S.settings }); }
@@ -127,7 +141,7 @@
     function setSave(t, bad) { var el = view.querySelector('.ed-save'); if (el) { el.textContent = t; el.classList.toggle('bad', !!bad); } }
     function save() {
       if (!dirty || S.role === 'viewer') return Promise.resolve();
-      if (saving) { clearTimeout(saveTimer); saveTimer = setTimeout(save, 500); return Promise.resolve(); }
+      if (saving) return FF._saving.then(save);
       saving = true; dirty = false; setSave('Saving…');
       return FF._saving = UI.apiQuiet('save_form', id, S.title, S.blocks, S.settings, S.rev).then(function (r) {
         saving = false; S.rev = r.rev;
@@ -135,6 +149,12 @@
         var keys = {}; r.blocks.forEach(function (b) { if (b.key) keys[b.id] = b.key; });
         S.blocks.forEach(function (b) { if (keys[b.id] && b.key !== keys[b.id]) { b.key = keys[b.id]; var k = view.querySelector('.ed-b[data-id="' + b.id + '"] .key'); if (k) k.textContent = '{' + b.key + '}'; } });
         setSave(dirty ? 'Editing…' : 'Saved');
+        (r.off || []).forEach(function (k) {   // a second form with approvals or a document needs lifetime access
+          if (S.settings[k]) S.settings[k].on = false;
+          if (tab === 'after') drawAfter(view.querySelector('[data-tab-body]'));
+          UI.bridge('offer', JSON.stringify({ feature: k === 'doc' ? 'Documents on more than one form' : 'Approval steps on more than one form' }));
+        });
+        return r;
       }, function (e) { saving = false; dirty = true; setSave('Not saved', true); UI.toast(e.message, 'error'); });
     }
 
@@ -158,7 +178,8 @@
       var body = view.querySelector('[data-tab-body]');
       if (prevCtl) { prevCtl.destroy(); prevCtl = null; }
       if (pathCtl) { pathCtl.destroy(); pathCtl = null; }
-      ({ build: drawBuild, path: drawPath, design: drawDesign, settings: drawSettings, share: drawShare })[tab](body);
+      if (sub) { sub.destroy(); sub = null; }
+      ({ build: drawBuild, path: drawPath, design: drawDesign, after: drawAfter, settings: drawSettings, share: drawShare })[tab](body);
       updUndo();
     }
 
@@ -263,7 +284,7 @@
       function valueField(r) {
         var q = S.blocks.filter(function (x) { return x.id === r.q; })[0];
         if (r.op === 'answered' || r.op === 'empty') return '';
-        if (q && (FF.hasOptions(q))) return '<select data-r="v">' + (q.options || []).map(function (o) { return '<option value="' + esc(o.id) + '"' + (r.v === o.id ? ' selected' : '') + '>' + esc(o.label) + '</option>'; }).join('') + '</select>';
+        if (q && (FF.hasOptions(q) || q.type === 'session')) return '<select data-r="v">' + (q.options || []).map(function (o) { return '<option value="' + esc(o.id) + '"' + (r.v === o.id ? ' selected' : '') + '>' + esc(q.type === 'session' ? FF.sessionText(o) : o.label) + '</option>'; }).join('') + '</select>';
         if (q && q.type === 'yesno') return '<select data-r="v"><option value="yes"' + (r.v === 'yes' ? ' selected' : '') + '>Yes</option><option value="no"' + (r.v === 'no' ? ' selected' : '') + '>No</option></select>';
         var numeric = q && ['number', 'rating', 'scale', 'calc'].indexOf(q.type) >= 0;
         return '<input ' + (numeric ? 'type="number" step="any"' : 'type="text"') + ' data-r="v" value="' + esc(r.v == null ? '' : r.v) + '" placeholder="value">';
@@ -297,7 +318,7 @@
         if (e.target.closest('[data-clear]')) { delete b.logic; m.close(); done(); return; }
         if (e.target.closest('[data-savelg]')) {
           read();
-          lg.rules.forEach(function (r) { var q = S.blocks.filter(function (x) { return x.id === r.q; })[0]; if (q && FF.hasOptions(q) && !r.v && r.op !== 'answered' && r.op !== 'empty') r.v = q.options[0] && q.options[0].id; if (q && q.type === 'yesno' && !r.v) r.v = 'yes'; });
+          lg.rules.forEach(function (r) { var q = S.blocks.filter(function (x) { return x.id === r.q; })[0]; if (q && (FF.hasOptions(q) || q.type === 'session') && !r.v && r.op !== 'answered' && r.op !== 'empty') r.v = q.options[0] && q.options[0].id; if (q && q.type === 'yesno' && !r.v) r.v = 'yes'; });
           b.logic = lg; m.close(); done();
         }
       });
@@ -336,7 +357,11 @@
       var fresh = FF.newBlock(t, b.label, S.blocks);
       b.type = t; b.props = fresh.props;
       if (FF.hasOptions(fresh) && !FF.hasOptions({ type: b._old || '' })) { if (!b.options || !b.options.length) b.options = fresh.options; }
-      if (!FF.hasOptions(b)) { delete b.options; delete b.correct; }
+      if (t === 'session') {
+        b.options = (b.options && b.options.length ? b.options : fresh.options).slice(0, 60).map(function (o) { return Object.assign(FF.newSession(1), o); });
+        b.options.forEach(function (o) { delete o.value; }); delete b.correct;
+      } else if (!FF.hasOptions(b)) { delete b.options; delete b.correct; }
+      else if (b.options) b.options = b.options.map(function (o) { return o.value == null ? { id: o.id, label: o.label } : { id: o.id, label: o.label, value: o.value }; });
       if (FF.isInput(b) && !b.key) b.key = fresh.key;
       if (FF.isInput(b) && b.required == null) b.required = false;
     }
@@ -378,7 +403,7 @@
       body.innerHTML = '<div class="ed-path"><div class="ed-path-h"><h2>The path people take</h2><p class="muted">One fold per question. A question with a rule leaves the path on its own raised strip, and everyone else walks straight past. Once people answer, <a href="#results/' + esc(id) + '/dropoff">Results</a> shows the same path cut where they leave.</p></div><div data-path></div>' +
         '<h3>Rules in this form</h3>' + (rules.length || ends.length ? '<ul class="ed-rules">' +
           rules.map(function (b) { return row(b.type === 'page' ? 'Page' : nums[b.id] || FF.TYPES[b.type].label, b.label || b.key || FF.TYPES[b.type].label, 'Shown only when ' + FF.ruleText(b, S.blocks), '<button type="button" class="ui-btn sm" data-prule="' + esc(b.id) + '">' + UI.icon('branch') + 'Change</button>'); }).join('') +
-          ends.map(function (e) { return row('End', e.title, 'Shown when ' + FF.ruleText(e, S.blocks), '<a class="ui-btn sm" href="#edit/' + esc(id) + '/settings">' + UI.icon('gear') + 'Endings</a>'); }).join('') + '</ul>'
+          ends.map(function (e) { return row('End', e.title, 'Shown when ' + FF.ruleText(e, S.blocks), '<a class="ui-btn sm" href="#edit/' + esc(id) + '/after">' + UI.icon('check') + 'Endings</a>'); }).join('') + '</ul>'
           : '<p class="muted">None yet: everyone gets the same questions. In Build, choose Logic on a question to show it only to some people.</p>') + '</div>';
       pathCtl = FF.path.mount(body.querySelector('[data-path]'), FF.path.model(S, null), { onEdit: function (bid) { FF.path.goto = bid; location.hash = '#edit/' + id; } });
     }
@@ -438,15 +463,68 @@
           f('', 'Length in minutes', '<input type="number" min="5" max="10080" data-ev="minutes" value="' + esc(ev.minutes || '') + '" placeholder="60">') +
           f('', 'Or go straight to another page', '<input type="url" data-e="redirect" value="' + esc(e.redirect || '') + '" placeholder="https://...">') + '</div></details></div>';
     }
+    /* ---------------- after: what happens once somebody has sent their answers */
+    function drawAfter(body) {
+      var s = S.settings, quiz = s.quiz, ap = s.approval = s.approval || { on: false, steps: [] }, dc = s.doc = s.doc || { on: false, when: 'sent' }, paid = S.pro && S.pro.gate && !S.pro.unlocked;
+      if (sub) { sub.destroy(); sub = null; }
+      var free = paid ? ' Free on one form, on every form with lifetime access.' : '';
+      var tog = function (f, on, title, text) { return '<label class="ed-toggle"><input type="checkbox" data-f="' + f + '"' + (on ? ' checked' : '') + '><div><b>' + title + '</b><span>' + text + '</span></div></label>'; };
+      body.innerHTML = '<div class="ed-body" style="grid-template-columns:1fr"><div class="ed-two"><div>' +
+        '<div class="ed-sec"><h3>Endings</h3><p class="muted">What people see after sending. Write <code>{field}</code> to show an answer' + (quiz ? ', <code>{score}</code> for the score' : '') + '. With more than one, the first ending whose rule fits is shown, and one without a rule is for everyone else.</p><div data-ends>' +
+          (s.endings || []).map(function (e, i) { return endingHtml(e, i, s, quiz); }).join('') + '</div>' + ((s.endings || []).length < 8 ? '<button type="button" class="ui-btn sm" data-addend>' + UI.icon('plus') + 'Add an ending</button>' : '') +
+          tog('receipt', s.receipt, 'Let people print or save their answers', 'The ending shows a reference number and a button to print the answers or save them as a PDF.') + '</div></div><div>' +
+        '<div class="ed-sec"><h3>Approval</h3>' + tog('apon', ap.on, 'Somebody decides on each answer', 'Accept, decline or ask for more. The applicant follows it on a private page. Nobody gets an email from Fillfox.' + free) +
+          (ap.on ? '<ol class="ap-steps">' + ap.steps.map(function (x, i) {
+            return '<li data-st="' + esc(x.id) + '"><div class="ui-row"><input type="text" data-f="apname" value="' + esc(x.name) + '" maxlength="60" placeholder="' + (i ? 'Principal' : 'Coordinator') + '" aria-label="Name of step ' + (i + 1) + '">' + (ap.steps.length > 1 ? '<button type="button" class="ui-btn ghost icon" data-rmstep aria-label="Remove step ' + (i + 1) + '">' + UI.icon('trash') + '</button>' : '') + '</div><div data-aplinks></div></li>';
+          }).join('') + '</ol>' + (ap.steps.length < 3 ? '<button type="button" class="ui-btn sm" data-addstep>' + UI.icon('plus') + 'Add a step after this</button>' : '') +
+            '<p class="muted small">You and your teammates decide under <a href="#results/' + esc(id) + '/approvals">Results, Approvals</a>. Somebody without an account can use a private link: whoever has it can read the answers waiting at that step and decide, so send it to one person only.</p>' : '') + '</div>' +
+        '<div class="ed-sec"><h3>Document</h3>' + tog('docon', dc.on, 'Fill a PDF with each answer', 'Your own waiver, certificate or form. The person downloads theirs from the private page, you download it beside the answer. Fillfox never emails it.' + free) +
+          (dc.on ? '<div data-docbox>' + (S.doc ? '<p class="dc-file">' + UI.icon('form') + '<b>' + esc(S.doc.name) + '</b><button type="button" class="ui-btn sm ghost" data-rmdoc>' + UI.icon('trash') + 'Remove</button></p>' : '') +
+            '<label class="ui-btn sm dc-up">' + UI.icon('upload') + (S.doc ? 'Use another PDF' : 'Choose a PDF (up to 5 MB)') + '<input type="file" accept="application/pdf,.pdf" data-docfile></label>' +
+            '<label class="ed-field"><span>People can download it</span><select data-f="docwhen"><option value="sent"' + (dc.when !== 'accepted' ? ' selected' : '') + '>as soon as they send their answers</option><option value="accepted"' + (dc.when === 'accepted' ? ' selected' : '') + '>once they are accepted</option></select></label>' +
+            (dc.when === 'accepted' && !ap.on ? '<p class="small ed-warn">Approval is off, so everybody can download it straight away.</p>' : '') + '<p class="muted small">A typed name prints with “typed name” beside it. Whether that is enough for your document is for you to check.</p></div>' : '') + '</div>' +
+        '</div></div>' + (dc.on && S.doc ? '<div class="ed-sec ed-doc-place"><h3>Where the answers go</h3><div data-place></div></div>' : '') + '</div>';
+      body.querySelectorAll('[data-e=text]').forEach(grow);
+      if (ap.on) save().then(function () { return UI.apiQuiet('get_links', id, 'review'); }).then(function (r) { apLinks = r.links; drawApLinks(); }).catch(function () {});
+      if (dc.on && S.doc) {
+        var t = null;
+        sub = FF.doc.place(body.querySelector('[data-place]'), S.doc, S, function (map) {
+          S.doc.map = map; setSave('Editing…'); clearTimeout(t);
+          t = setTimeout(function () { UI.apiQuiet('save_doc_map', id, map).then(function () { setSave('Saved'); }, function (e) { setSave('Not saved', true); UI.toast(e.message, 'error'); }); }, 700);
+        });
+      }
+    }
+    var apLinks = [];
+    function reviewUrl(l) { return FF.formUrl(l.code).replace('#f/', '#review/'); }
+    function drawApLinks() {
+      view.querySelectorAll('.ap-steps [data-st]').forEach(function (li) {
+        var st = li.getAttribute('data-st'), mine = apLinks.filter(function (l) { return l.step === st && !l.ended; });
+        li.querySelector('[data-aplinks]').innerHTML = (mine.length ? '<ul class="mb-list">' + mine.map(function (l) {
+          return '<li><b>' + esc(l.name) + '</b><span>' + (l.opened ? 'Opened ' + esc(UI.ago(l.opened)) : 'Not opened') + '</span><span class="pl-acts"><button type="button" class="ui-btn sm" data-copy="' + esc(reviewUrl(l)) + '">' + UI.icon('copy') + 'Copy link</button><button type="button" class="ui-btn sm ghost" data-endap="' + esc(l.id) + '">End</button></span></li>';
+        }).join('') + '</ul>' : '') + '<form class="ed-link" data-apadd="' + esc(st) + '"><input type="text" name="who" maxlength="60" required placeholder="Who decides? (name in the history)" aria-label="Name of the person who gets a link"><button class="ui-btn sm" type="submit">' + UI.icon('link') + 'Make a link</button></form>';
+      });
+    }
+    function docFile(input) {
+      var file = input.files[0], lab = input.closest('label'); if (!file) return;
+      if (file.size > 5 * 1024 * 1024) { UI.toast('The PDF can be up to 5 MB.', 'error'); input.value = ''; return; }
+      lab.classList.add('busy');
+      save().then(function () { return FF.doc.textOf(file); }).catch(function (e) { throw new Error(/password/i.test(e.message || '') ? 'This PDF is locked with a password. Save a copy without one first.' : 'This file can\'t be read as a PDF.'); })
+        .then(function (text) { return UI.upload('upload_doc', file, id, text.slice(0, 60000)); }).then(function (r) { S.doc = r.doc; drawAfter(view.querySelector('[data-tab-body]')); })
+        .catch(function (e) { lab.classList.remove('busy'); input.value = ''; if (e.result && e.result.locked) UI.bridge('offer', JSON.stringify({ feature: 'Documents on more than one form' })); else UI.toast(e.message, 'error'); });
+    }
     function drawSettings(body) {
       var s = S.settings, quiz = s.quiz;
       var tog = function (k, title, text) { return '<label class="ed-toggle"><input type="checkbox" data-f="' + k + '"' + (s[k] ? ' checked' : '') + '><div><b>' + title + '</b><span>' + text + '</span></div></label>'; };
       body.innerHTML = '<div class="ed-body" style="grid-template-columns:1fr"><div class="ed-two"><div>' +
-        '<div class="ed-sec"><h3>Endings</h3><p class="muted">What people see after sending. Write <code>{field}</code> to show an answer' + (quiz ? ', <code>{score}</code> for the score' : '') + '. With more than one, the first ending whose rule fits is shown, and one without a rule is for everyone else.</p><div data-ends>' +
-          (s.endings || []).map(function (e, i) { return endingHtml(e, i, s, quiz); }).join('') + '</div>' + ((s.endings || []).length < 8 ? '<button type="button" class="ui-btn sm" data-addend>' + UI.icon('plus') + 'Add an ending</button>' : '') +
-          tog('receipt', 'Let people print or save their answers', 'The ending shows a reference number and a button to print the answers or save them as a PDF.') + '</div>' +
         '<div class="ed-sec"><h3>Quiz</h3>' + tog('quiz', 'Quiz mode', 'Mark correct answers on choices (the ✓ next to options) and accepted answers on short questions. Answers are scored on the server, so nobody can peek.') +
           (quiz ? tog('show_score', 'Show the score at the end', 'People see “4 / 5” on their ending.') : '') + '</div>' +
+        '<div class="ed-sec"><h3>Data and privacy</h3>' +
+          '<label class="ed-field"><span>Why you ask <em>(shown above the send button)</em></span><textarea data-f="purpose" rows="3" maxlength="600" placeholder="We use your phone number only to reach you on camp days.">' + esc(s.purpose || '') + '</textarea></label>' +
+          tog('agree', 'People tick that they read it', 'Each answer keeps which version they saw, and when. Change the text and a new version starts.') +
+          tog('save_partial', 'Keep unfinished answers', 'See what people typed before they left. Off by default: turn it on only if you need it, and say so in your description.') +
+          '<label class="ed-field"><span>Delete answers and their files after</span><select data-f="retention_days">' + [['', 'Never'], [30, '30 days'], [90, '90 days'], [180, '6 months'], [365, '1 year'], [730, '2 years']].concat(s.retention_days && [30, 90, 180, 365, 730].indexOf(s.retention_days) < 0 ? [[s.retention_days, s.retention_days + ' days']] : []).map(function (o) {
+            return '<option value="' + o[0] + '"' + (String(s.retention_days || '') === String(o[0]) ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select><em class="small muted">It happens the next time somebody opens this form or Fillfox after that day. People see the number of days on the form.</em></label>' +
+          '<label class="ed-field"><span>Privacy contact <em>(shown at the bottom of the form; Quebec Law 25 / GDPR)</em></span><input type="text" data-f="privacy_contact" value="' + esc(s.privacy_contact || '') + '" placeholder="Jane Doe, privacy@yourdomain.com" maxlength="300"></label></div>' +
         '</div><div>' +
         '<div class="ed-sec"><h3>When it takes answers</h3>' +
           '<label class="ed-field"><span>Close after this date <em>(optional)</em></span><input type="date" data-f="close_at" value="' + esc(s.close_at || '') + '"></label>' +
@@ -455,11 +533,6 @@
           tog('one_per_device', 'One answer per device', 'After sending, the same browser sees “You already answered”. Light protection, not a guarantee.') +
           tog('resume', 'Let people finish later', 'A “Finish later” button gives them a private link that works on any device for 30 days. What they typed is locked in their browser first, so neither you nor Fillfox can read it.') +
           tog('spam_filter', 'Keep spam apart', 'Answers that look automatic go to a Spam folder in Results, with the reason, for 30 days. Nothing is thrown away unseen, and people never get a puzzle.') + '</div>' +
-        '<div class="ed-sec"><h3>Data and privacy</h3>' +
-          tog('save_partial', 'Keep unfinished answers', 'See what people typed before they left. Off by default: turn it on only if you need it, and say so in your description.') +
-          '<label class="ed-field"><span>Delete answers automatically after</span><select data-f="retention_days">' + [['', 'Never'], [30, '30 days'], [90, '90 days'], [180, '6 months'], [365, '1 year'], [730, '2 years']].map(function (o) {
-            return '<option value="' + o[0] + '"' + (String(s.retention_days || '') === String(o[0]) ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
-          '<label class="ed-field"><span>Privacy contact <em>(shown at the bottom of the form; Quebec Law 25 / GDPR)</em></span><input type="text" data-f="privacy_contact" value="' + esc(s.privacy_contact || '') + '" placeholder="Jane Doe, privacy@yourdomain.com" maxlength="300"></label></div>' +
         (S.blocks.some(function (b) { return b.type === 'payment'; }) ? '<div class="ed-sec"><h3>Payments</h3><p class="muted">Optional: let Stripe confirm each payment, so results show “Paid, checked by Stripe” with the amount.</p>' +
           '<ol class="small" style="padding-left:18px;margin:0 0 12px"><li>In Stripe: <b>Developers → Webhooks → Add endpoint</b>.</li><li>Endpoint URL: <code style="word-break:break-all">' + esc(location.origin + '/_/api/stripe?form=' + S.slug) + '</code></li>' +
           '<li>Event: <b>checkout.session.completed</b> (add <b>async_payment_succeeded</b> for bank payments).</li><li>Copy the <b>signing secret</b> (whsec_…) here.</li></ol>' +
@@ -467,7 +540,7 @@
         '<div class="ed-sec"><h3>Emails</h3>' + tog('notify', 'Email me each new answer', 'Sent to ' + esc(ctx.me.email) + '.') +
           tog('copy_to_respondent', 'Send people a copy of their answers', 'Uses the first email question in the form.') + '</div>' +
         '</div></div></div>';
-      body.querySelectorAll('[data-e=text]').forEach(grow);
+      body.querySelectorAll('textarea').forEach(grow);
     }
 
     /* ---------------- share */
@@ -498,6 +571,13 @@
           prefill.slice(0, 12).map(function (b) { return '<label class="ed-field"><span>' + esc(b.label || b.key) + ' <em>{' + esc(b.key) + '}</em></span><input type="text" data-pf-key="' + esc(b.key) + '" placeholder="' + (FF.hasOptions(b) ? 'an option\'s text' : b.type === 'yesno' ? 'yes or no' : '') + '"></label>'; }).join('') +
           '</div><div class="ed-link"><input type="text" readonly data-pfurl value="' + esc(url) + '" aria-label="Pre-filled link"><button class="ui-btn" data-copy-el="[data-pfurl]">' + UI.icon('copy') + 'Copy</button></div></div>' +
         '</div><div>' +
+        '<div class="ed-sec"><h3>A link for each person</h3><p class="muted">For a class or a club: one link per member, so you see who hasn\'t answered yet. You send the links yourself.</p><details class="sh-more"' + (s.members_only || FF._membersOpen ? ' open' : '') + '><summary>Personal links</summary><div data-members><p class="muted small">Loading…</p></div>' +
+          '<label class="ed-field"><span>Put their first name into</span><select data-f="member_block"><option value="">no question</option>' + S.blocks.filter(function (b) { return b.type === 'short'; }).map(function (b) { return '<option value="' + b.id + '"' + (s.member_block === b.id ? ' selected' : '') + '>' + esc((b.label || b.key).slice(0, 60)) + '</option>'; }).join('') + '</select></label>' +
+          tog('members_only', 'Only personal links can answer', 'The normal link then says the form is for invited people.') + '</details></div>' +
+        '<div class="ed-sec"><h3>Tablet on a table</h3><p class="muted">Many people, one device: the form starts again after each person and after a quiet minute, and leaving needs a code.</p>' +
+          (S.kiosk_key ? '<div class="ed-link"><input type="text" readonly value="' + esc(kioskUrl()) + '" aria-label="Kiosk link"><button class="ui-btn" data-copy="' + esc(kioskUrl()) + '">' + UI.icon('copy') + 'Copy</button></div><p class="muted small">Open it on the tablet. Whoever has it can start a kiosk with this form, nothing more.' + (live ? '' : ' It works once the form is published.') + '</p>' +
+            '<label class="ed-field"><span>Start again after this many quiet seconds</span><input type="number" min="20" max="600" data-f="kiosk_idle" value="' + esc(s.kiosk_idle || 60) + '"></label><button type="button" class="ui-btn sm" data-kiosk="off">' + UI.icon('x') + 'End the kiosk link</button>'
+            : '<button type="button" class="ui-btn sm" data-kiosk="on">' + UI.icon('play') + 'Make a kiosk link</button>') + '</div>' +
         '<div class="ed-sec"><h3>Webhook</h3><p class="muted">Each new answer is POSTed as JSON to your address (Zapier, Make, n8n, your own server). Signed with <code>X-Fillfox-Signature: sha256=…</code> when you set a secret.</p>' +
           '<label class="ed-field"><span>Address</span><input type="url" data-f="webhook" value="' + esc(s.webhook || '') + '" placeholder="https://hooks.example.com/..."></label>' +
           '<label class="ed-field"><span>Secret <em>(optional)</em></span><input type="text" data-f="webhook_secret" value="' + esc(s.webhook_secret || '') + '" maxlength="80"></label>' +
@@ -509,7 +589,11 @@
         '<div class="ed-sec"><h3>Export</h3><p class="muted">Download the form itself (questions, logic, design) to keep or import elsewhere.</p><button class="ui-btn sm" data-json>' + UI.icon('download') + 'Export as JSON</button></div>' +
         '</div></div></div>';
       if (live) drawQr(url);
+      if (sub) { sub.destroy(); sub = null; }
+      var mb = body.querySelector('.sh-more'), go = function () { FF._membersOpen = mb.open; if (mb.open && !sub) sub = FF.desk.members(mb.querySelector('[data-members]'), id, S.slug); };
+      mb.addEventListener('toggle', go); go();
     }
+    function kioskUrl() { return FF.formUrl(S.slug).replace('#f/', '#kiosk/') + '.' + S.kiosk_key; }
     function logHtml(log) {
       return (log || []).slice().reverse().slice(0, 6).map(function (l) { return '<div class="' + (l.ok ? 'okk' : 'bad') + '">' + (l.ok ? '✓ ' : '✗ ') + esc(UI.fmtDateTime(l.at)) + ' · ' + esc(l.event) + ' · ' + (l.status || l.error || '') + '</div>'; }).join('');
     }
@@ -591,15 +675,17 @@
         return;
       }
       if (!f && el.type === 'radio' && ['layout', 'font', 'cover'].indexOf(el.name) >= 0) { if (el.checked) { S.settings[el.name] = el.value; changed(true); } return; }
+      if (el.hasAttribute('data-docfile')) { if (e.type === 'change') docFile(el); return; }
       if (!f) return;
       if (f === 'title') { if (/\n/.test(el.value)) el.value = el.value.replace(/\n/g, ' '); S.title = el.value; grow(el); changed(); return; }
       if (f === 'description') { S.settings.description = el.value; grow(el); changed(); return; }
-      if (['lang', 'button', 'close_at', 'limit', 'closed_message', 'retention_days', 'privacy_contact', 'webhook', 'webhook_secret', 'accent', 'stripe_secret'].indexOf(f) >= 0) {
-        S.settings[f] = (f === 'limit' || f === 'retention_days') ? (el.value ? +el.value : null) : el.value;
+      if (['lang', 'button', 'close_at', 'limit', 'closed_message', 'retention_days', 'privacy_contact', 'webhook', 'webhook_secret', 'accent', 'stripe_secret', 'purpose', 'member_block', 'kiosk_idle'].indexOf(f) >= 0) {
+        if (f === 'purpose') grow(el);
+        S.settings[f] = (f === 'limit' || f === 'retention_days' || f === 'kiosk_idle') ? (el.value ? +el.value : null) : el.value;
         if (f === 'accent') view.querySelectorAll('[data-accent]').forEach(function (b) { b.classList.remove('on'); });
         changed(); return;
       }
-      if (['progress', 'quiz', 'show_score', 'one_per_device', 'save_partial', 'notify', 'copy_to_respondent', 'public_results', 'results_on_end', 'receipt', 'resume', 'spam_filter', 'hide_badge'].indexOf(f) >= 0) {
+      if (['progress', 'quiz', 'show_score', 'one_per_device', 'save_partial', 'notify', 'copy_to_respondent', 'public_results', 'results_on_end', 'receipt', 'resume', 'spam_filter', 'hide_badge', 'agree', 'members_only'].indexOf(f) >= 0) {
         if (f === 'hide_badge' && el.checked && !S.pro.unlocked) { el.checked = false; UI.bridge('offer', JSON.stringify({ feature: 'Forms without the Fillfox line' })); return; }
         if (e.type !== 'change') return;   // a checkbox fires input and change: once is enough
         S.settings[f] = el.checked; changed(true);
@@ -607,7 +693,18 @@
         if (f === 'public_results') { if (el.checked) S.settings.results_on_end = true; drawShare(view.querySelector('[data-tab-body]')); }
         return;
       }
+      if (f === 'apon' || f === 'docon' || f === 'docwhen' || f === 'apname') {
+        if (f === 'apname') { var stp = S.settings.approval.steps.filter(function (x) { return x.id === el.closest('[data-st]').getAttribute('data-st'); })[0]; stp.name = el.value; changed(); return; }
+        if (e.type !== 'change') return;
+        if (f === 'apon') { var app = S.settings.approval; app.on = el.checked; if (!app.steps.length) app.steps.push({ id: FF.uid(6), name: 'Approval' }); }
+        if (f === 'docon') S.settings.doc.on = el.checked;
+        if (f === 'docwhen') S.settings.doc.when = el.value;
+        changed(true); drawAfter(view.querySelector('[data-tab-body]')); return;
+      }
+      if (el.hasAttribute('data-docfile')) return;
       var b = blockOf(el); if (!b) return;
+      if (f === 'checked') { if (e.type === 'change' && el.checked) { delete b.props.check; changed(true); redrawBlocks(b.id); } return; }
+      if (f === 'sess') { var so = b.options.filter(function (x) { return x.id === el.closest('[data-opt]').getAttribute('data-opt'); })[0]; so[el.getAttribute('data-k')] = el.type === 'number' ? (el.value === '' ? null : Math.floor(+el.value)) : el.value; changed(); return; }
       if (f === 'label') { b.label = el.value; if (el.tagName === 'TEXTAREA') grow(el); }
       else if (f === 'help') b.help = el.value;
       else if (f === 'placeholder') b.placeholder = el.value;
@@ -691,17 +788,37 @@
       if (rt) { var em = rt.getAttribute('data-rmteam'); UI.api('set_collaborators', id, S.collaborators.filter(function (x) { return x !== em; })).then(function (r) { S.collaborators = r.collaborators; drawShare(view.querySelector('[data-tab-body]')); }); return; }
       var ac = t.closest('[data-accent]'); if (ac) { S.settings.accent = ac.getAttribute('data-accent'); view.querySelectorAll('[data-accent]').forEach(function (x) { x.classList.toggle('on', x === ac); }); var ci = view.querySelector('input[type=color]'); if (ci) ci.value = S.settings.accent; changed(true); return; }
       var al = t.closest('[data-align]'); if (al) { S.settings.align = al.getAttribute('data-align'); view.querySelectorAll('[data-align]').forEach(function (x) { x.classList.toggle('on', x === al); }); changed(true); return; }
-      if (t.closest('[data-addend]')) { S.settings.endings.push({ id: FF.uid(6), title: 'Thank you!', text: '', min_score: null, redirect: '', look: 'tick', button: '', url: '', event: null, logic: null }); changed(true); drawSettings(view.querySelector('[data-tab-body]')); return; }
+      if (t.closest('[data-addend]')) { S.settings.endings.push({ id: FF.uid(6), title: 'Thank you!', text: '', min_score: null, redirect: '', look: 'tick', button: '', url: '', event: null, logic: null }); changed(true); drawAfter(view.querySelector('[data-tab-body]')); return; }
       var lk = t.closest('[data-look]'); if (lk) { S.settings.endings[+lk.closest('[data-ei]').getAttribute('data-ei')].look = lk.getAttribute('data-look'); lk.parentNode.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === lk)); }); changed(true); return; }
       var el = t.closest('[data-endlogic]'); if (el) { logicModal(S.settings.endings[+el.closest('[data-ei]').getAttribute('data-ei')]); return; }
       var pr = t.closest('[data-prule]'); if (pr) { logicModal(S.blocks.filter(function (x) { return x.id === pr.getAttribute('data-prule'); })[0]); return; }
-      var re = t.closest('[data-rmend]'); if (re) { S.settings.endings.splice(+re.closest('[data-ei]').getAttribute('data-ei'), 1); changed(true); drawSettings(view.querySelector('[data-tab-body]')); return; }
+      var re = t.closest('[data-rmend]'); if (re) { S.settings.endings.splice(+re.closest('[data-ei]').getAttribute('data-ei'), 1); changed(true); drawAfter(view.querySelector('[data-tab-body]')); return; }
+      if (t.closest('[data-addstep]')) { S.settings.approval.steps.push({ id: FF.uid(6), name: 'Second approval' }); changed(true); drawAfter(view.querySelector('[data-tab-body]')); return; }
+      var rs = t.closest('[data-rmstep]');
+      if (rs) { UI.confirm({ title: 'Remove this step?', text: 'Its private links stop working. Answers waiting there move to the steps that are left.', ok: 'Remove', danger: true }).then(function (yes) { if (!yes) return; var sid = rs.closest('[data-st]').getAttribute('data-st'); S.settings.approval.steps = S.settings.approval.steps.filter(function (x) { return x.id !== sid; }); changed(true); drawAfter(view.querySelector('[data-tab-body]')); }); return; }
+      var ea = t.closest('[data-endap]'); if (ea) { UI.busy(ea, UI.api('end_link', id, ea.getAttribute('data-endap'), true)).then(function (r) { apLinks = r.links; drawApLinks(); }); return; }
+      var rd = t.closest('[data-rmdoc]'); if (rd) { UI.confirm({ title: 'Remove this document?', text: 'People can\'t download theirs any more, and the places you set are gone.', ok: 'Remove', danger: true }).then(function (yes) { if (yes) UI.api('remove_doc', id).then(function () { S.doc = null; drawAfter(view.querySelector('[data-tab-body]')); }); }); return; }
+      var kb = t.closest('[data-kiosk]'); if (kb) { UI.busy(kb, UI.api('set_kiosk', id, kb.getAttribute('data-kiosk') === 'on')).then(function (r) { S.kiosk_key = r.key; drawShare(view.querySelector('[data-tab-body]')); }); return; }
       var go = t.closest('[data-goto]'); if (go) { var be = view.querySelector('.ed-b[data-id="' + go.getAttribute('data-goto') + '"]'); if (be) { be.scrollIntoView({ block: 'center', behavior: 'smooth' }); var l = be.querySelector('.lab, input'); if (l) setTimeout(function () { l.focus({ preventScroll: true }); }, 300); } return; }
       var ins = t.closest('[data-insert]'); if (ins) { var at = +ins.getAttribute('data-insert'); openMenu(ins, '', function (nb) { insertBlock(nb, at); }); return; }
       var b = blockOf(t); if (!b) return;
       if (t.closest('[data-logic]')) { logicModal(b); return; }
       if (t.closest('[data-help]')) { var h = t.closest('.ed-b').querySelector('input.help'); h.style.display = 'block'; h.focus(); return; }
       if (t.closest('[data-bmenu]')) { blockMenu(b, t); return; }
+      if (t.closest('[data-addsess]') || t.closest('[data-weekly]')) {
+        var lastS = b.options[b.options.length - 1], ns = FF.newSession(b.options.length + 1);
+        if (t.closest('[data-weekly]') && lastS) {
+          Object.assign(ns, lastS, { id: ns.id, label: lastS.label.replace(/(\d+)$/, function (x) { return +x + 1; }) });
+          if (lastS.date) { var dd = new Date(lastS.date + 'T12:00:00Z'); dd.setUTCDate(dd.getUTCDate() + 7); ns.date = dd.toISOString().slice(0, 10); }
+        }
+        b.options.push(ns); changed(true); redrawBlocks(b.id, '[data-opt="' + ns.id + '"] input'); return;
+      }
+      var xs = t.closest('[data-rmsess]');
+      if (xs) {
+        var sid2 = xs.closest('[data-opt]').getAttribute('data-opt'), inn = (S.seats || {})[sid2] || 0, cut = function () { b.options = b.options.filter(function (o) { return o.id !== sid2; }); changed(true); redrawBlocks(b.id); };
+        if (!inn) cut(); else UI.confirm({ title: UI.plural(inn, 'person has', 'people have') + ' a place here', text: 'Nobody is told when you remove it. Their answers stay, and Results, Places still lists them under “Removed session”.', ok: 'Remove the session', danger: true }).then(function (yes) { if (yes) cut(); });
+        return;
+      }
       if (t.closest('[data-addopt]')) { var no = { id: FF.uid(6), label: 'Option ' + ((b.options || []).length + 1) }; b.options.push(no); changed(true); redrawBlocks(b.id, '[data-opt="' + no.id + '"] input.ol'); return; }
       if (t.closest('[data-rmopt]')) { var oid = t.closest('[data-opt]').getAttribute('data-opt'); b.options = b.options.filter(function (o) { return o.id !== oid; }); if (b.correct) b.correct = b.correct.filter(function (x) { return x !== oid; }); changed(true); redrawBlocks(); return; }
       if (t.closest('[data-correct]')) {
@@ -716,6 +833,11 @@
       var ch = t.closest('[data-ins]'); if (ch) { var fi = t.closest('.ed-b').querySelector('[data-k=formula]'); var pos = fi.selectionStart == null ? fi.value.length : fi.selectionStart; fi.value = fi.value.slice(0, pos) + ch.getAttribute('data-ins') + fi.value.slice(fi.selectionEnd || pos); fi.focus(); fi.dispatchEvent(new Event('input', { bubbles: true })); }
     }
     function onSubmit(e) {
+      if (e.target.matches('[data-apadd]')) {
+        e.preventDefault(); var fm = e.target;
+        UI.busy(fm.querySelector('button'), save().then(function () { return UI.api('add_approver', id, fm.getAttribute('data-apadd'), fm.who.value); })).then(function (r) { apLinks = r.links; drawApLinks(); }, function (x) { UI.toast(x.message, 'error'); });
+        return;
+      }
       if (e.target.matches('[data-team]')) {
         e.preventDefault();
         var em = e.target.email.value.trim().toLowerCase();
@@ -766,7 +888,7 @@
     });
     return {
       ready: ready,
-      destroy: function () { if (dirty) save(); closeMenu(); document.removeEventListener('keydown', onKey); window.removeEventListener('beforeunload', beforeUnload); if (prevCtl) prevCtl.destroy(); if (pathCtl) pathCtl.destroy(); }
+      destroy: function () { if (dirty) save(); closeMenu(); document.removeEventListener('keydown', onKey); window.removeEventListener('beforeunload', beforeUnload); if (prevCtl) prevCtl.destroy(); if (pathCtl) pathCtl.destroy(); if (sub) sub.destroy(); }
     };
   };
 })();

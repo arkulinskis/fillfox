@@ -87,6 +87,36 @@
     }
   };
 
+  /* ---------------- a private link: copy, share, QR code, the person's own mail program (nothing is sent by us) */
+  FF.linkBox = function (url, title, t, label, remind) {
+    var esc = UI.esc, b = function (act, icon, text, main) { return '<button type="button" class="ffr-btn' + (main ? '' : ' ghost') + '" data-lk="' + act + '">' + UI.icon(icon) + esc(text) + '</button>'; };
+    return '<div class="ffr-link" data-url="' + esc(url) + '" data-title="' + esc(title || '') + '"><input type="text" readonly value="' + esc(url) + '" aria-label="' + esc(label) + '"><div class="ffr-link-acts">' +
+      b('copy', 'copy', t.copy, true) + (navigator.share ? b('share', 'share', FF.say(t, 'share')) : '') + b('qr', 'qr', FF.say(t, 'qr')) +
+      '<a class="ffr-btn ghost" href="mailto:?subject=' + encodeURIComponent(title || '') + '&amp;body=' + encodeURIComponent(url) + '">' + UI.icon('mail') + esc(t.mail) + '</a>' +
+      (remind ? b('remind', 'date', FF.say(t, 'remind')) : '') + (!remind && url.indexOf('#my/') > 0 ? '<a class="ffr-btn ghost" href="' + esc(url) + '">' + UI.icon('arrow') + esc(FF.say(t, 'open')) + '</a>' : '') +
+      '</div><span class="ffr-qr" hidden></span><p class="ffr-hint">' + esc(FF.say(t, 'noMail')) + '</p></div>';
+  };
+  /* Handles a click inside a linkBox: true when it was one. */
+  FF.linkClick = function (e, t) {
+    var b = e.target.closest && e.target.closest('[data-lk]'); if (!b) return false;
+    e.preventDefault();
+    var box = b.closest('.ffr-link'), url = box.getAttribute('data-url'), title = box.getAttribute('data-title'), act = b.getAttribute('data-lk');
+    if (act === 'copy') FF.copy(url, t.copied);
+    if (act === 'share') navigator.share({ title: title, url: url }).catch(function () {});
+    if (act === 'qr') { var q = box.querySelector('.ffr-qr'); q.hidden = !q.hidden; if (!q.innerHTML) FF.qr(q, url); }
+    if (act === 'remind') {
+      var d = new Date(Date.now() + 3 * 864e5), p = function (n) { return (n < 10 ? '0' : '') + n; };
+      FF.calendar({ title: title, date: d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()), time: '09:00', minutes: 15, url: url });
+    }
+    return true;
+  };
+  FF.qr = function (el, text) {
+    function go() { var qr = window.qrcode(0, 'M'); qr.addData(text); qr.make(); el.innerHTML = qr.createImgTag(5, 8, 'QR code'); }
+    if (window.qrcode) return go();
+    var sc = document.createElement('script'); sc.src = '_/theme/qrcode.min.js'; sc.onload = go; document.head.appendChild(sc);
+  };
+  FF.qrs = function (root) { Array.prototype.forEach.call(root.querySelectorAll('[data-qr]'), function (el) { if (el.getAttribute('data-qr') && !el.innerHTML) FF.qr(el, el.getAttribute('data-qr')); }); };
+
   /* ---------------- one answer on paper */
   FF.printAnswer = function (o) {
     var esc = UI.esc, old = document.getElementById('ff-print'); if (old) old.remove();
@@ -118,7 +148,7 @@
       when = ['DTSTART:' + stamp(a), 'DTEND:' + stamp(new Date(a.getTime() + (ev.minutes || 60) * 60000))];
     } else when = ['DTSTART;VALUE=DATE:' + stamp(new Date(day[0], day[1] - 1, day[2])).slice(0, 8), 'DTEND;VALUE=DATE:' + stamp(new Date(day[0], day[1] - 1, day[2] + 1)).slice(0, 8)];
     var lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Fillfox//Form//EN', 'BEGIN:VEVENT', 'UID:' + FF.uid(20) + '@fillfox',
-      'DTSTAMP:' + new Date().toISOString().replace(/[-:]|\.\d+/g, '')].concat(when, ['SUMMARY:' + safe(ev.title)], ev.place ? ['LOCATION:' + safe(ev.place)] : [], ['END:VEVENT', 'END:VCALENDAR']);
+      'DTSTAMP:' + new Date().toISOString().replace(/[-:]|\.\d+/g, '')].concat(when, ['SUMMARY:' + safe(ev.title)], ev.place ? ['LOCATION:' + safe(ev.place)] : [], ev.url ? ['DESCRIPTION:' + safe(ev.url), 'URL:' + ev.url] : [], ['END:VEVENT', 'END:VCALENDAR']);
     FF.download('event.ics', lines.join('\r\n') + '\r\n', 'text/calendar;charset=utf-8');
   };
 })();

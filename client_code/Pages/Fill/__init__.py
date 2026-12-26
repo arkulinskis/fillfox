@@ -19,7 +19,7 @@ class Fill(FillTemplate):
         slug = args[0] if args else ""
         flags = window.FF.publicForm.flags()
         try:
-            d: dict = anvil.server.call("get_public_form", slug, bool(flags.preview))
+            d: dict = anvil.server.call("get_public_form", slug, bool(flags.preview), str(flags.member or "") or None)
         except Exception as e:
             d = {"ok": False, "error": "This form didn't load. Check your connection and try again."}
             print("get_public_form failed: %r" % e)
@@ -34,7 +34,8 @@ class Fill(FillTemplate):
         form: dict = d["form"]
         self._slug = form["slug"]
         self.view.visible = True
-        self.view.show_public(form, bool(d.get("preview")), bool(flags.embed), self._report, d.get("ticket"))
+        self.view.show_public(form, bool(d.get("preview")), bool(flags.embed), self._report, d.get("ticket"),
+                              {k: d.get(k) for k in ("places", "notice", "member")})
 
     def _report(self):
         from ...Dialogs.ReportForm import ReportForm

@@ -117,7 +117,7 @@
     });
 
     var restored = false, resumed = false, draftCode = null;
-    if (mode === 'live') {
+    if (mode === 'live' && !opts.kiosk) {
       try {
         var d = JSON.parse(localStorage.getItem(draftKey) || 'null');
         if (d && d.answers && Date.now() - d.t < 7 * 864e5 && Object.keys(d.answers).length) {
@@ -141,7 +141,7 @@
     host.appendChild(root);
 
     function save() {
-      if (mode !== 'live' || finished) return;
+      if (mode !== 'live' || finished || opts.kiosk) return;
       try { localStorage.setItem(draftKey, JSON.stringify({ answers: answers, t: Date.now(), code: draftCode })); } catch (e) {}
     }
 
@@ -166,7 +166,7 @@
       var auto = { email: 'email', phone: 'tel', url: 'url' }[kind] || '';
       if (/name/.test(b.key) && kind === 'short') auto = /first/.test(b.key) ? 'given-name' : /last|family/.test(b.key) ? 'family-name' : 'name';
       var common = ' id="' + id + '" name="' + b.id + '" aria-describedby="' + described(b) + '"' + (b.required ? ' aria-required="true"' : '') +
-        (b.placeholder ? ' placeholder="' + esc(b.placeholder) + '"' : '') + (auto ? ' autocomplete="' + auto + '"' : '');
+        (b.placeholder ? ' placeholder="' + esc(b.placeholder) + '"' : '') + (kiosk ? ' autocomplete="off"' : auto ? ' autocomplete="' + auto + '"' : '');
       switch (kind) {
         case 'heading': return '<' + (p.size || 'h2') + ' class="ffr-heading" data-pipe="' + esc(b.label) + '">' + esc(pipe(b.label)) + '</' + (p.size || 'h2') + '>';
         case 'text': return '<div class="ffr-text" data-pipe-rich="' + esc(b.label) + '">' + FF.richText(pipe(b.label)) + '</div>';
@@ -202,6 +202,14 @@
             (focus && list.length < 26 ? '<kbd aria-hidden="true">' + LETTERS[list.length] + '</kbd>' : '<i class="box" aria-hidden="true"></i>') + esc(t.other) + '</span></label>';
           return '<fieldset class="ffr-q" aria-describedby="' + described(b) + '">' + lab(b) + help(b) + '<div class="ffr-opts' + (list.length > 6 && !focus ? ' cols' : '') + '">' + html + '</div>' +
             (p.other ? '<input type="text" class="ffr-other" data-other="' + b.id + '" aria-label="' + esc(t.other) + '" placeholder="' + esc(t.otherPh) + '" value="' + esc(other ? other.slice(6) : '') + '"' + (other ? '' : ' hidden') + '>' : '') + err(b) + '</fieldset>';
+        case 'session':
+          return '<fieldset class="ffr-q ffr-sess" aria-describedby="' + described(b) + '">' + lab(b) + help(b) + '<div class="ffr-opts">' + (b.options || []).map(function (o) {
+            var st = spotState(b, o), sp = spot(b, o), off = st === 'over' || st === 'full' || st === 'few';
+            var say = st === 'over' ? FF.say(t, 'over') : st === 'wait' ? (sp.left > 0 ? FF.say(t, 'few', { n: sp.left }) : FF.say(t, 'wl')) : st === 'full' ? FF.say(t, 'full') : st === 'few' ? t.e.few :
+              sp.left === 1 ? FF.say(t, 'left1') : FF.say(t, 'left', { n: sp.left });
+            return '<label class="ffr-opt radio' + (off ? ' off' : '') + '"><input type="radio" name="' + b.id + '" value="' + esc(o.id) + '"' + (v === o.id ? ' checked' : '') + (off ? ' disabled' : '') + '><span><i class="box" aria-hidden="true"></i><span class="ffr-s"><b>' + esc(o.label || 'Session') + '</b>' +
+              (o.date || o.time || o.place ? '<small>' + esc([FF.sessionWhen(o, s.lang), o.place].filter(Boolean).join(' · ')) + '</small>' : '') + '<em class="' + (st || 'free') + '">' + esc(say) + '</em></span></span></label>';
+          }).join('') + '</div>' + err(b) + '</fieldset>';
         case 'yesno':
           return '<fieldset class="ffr-q" aria-describedby="' + described(b) + '">' + lab(b) + help(b) + '<div class="ffr-yn">' + [['yes', t.yes, 'Y'], ['no', t.no, 'N']].map(function (o) {
             return '<label class="ffr-opt radio"><input type="radio" name="' + b.id + '" value="' + o[0] + '"' + (v === o[0] ? ' checked' : '') + '><span>' + (focus ? '<kbd aria-hidden="true">' + o[2] + '</kbd>' : '') + esc(o[1]) + '</span></label>';
@@ -231,16 +239,24 @@
           return '<fieldset class="ffr-q ffr-sig" aria-describedby="' + described(b) + '">' + lab(b) + help(b) +
             '<div class="ffr-sig-tabs" role="tablist"><button type="button" role="tab" data-sigmode="type" aria-selected="' + (typed || !v ? 'true' : 'false') + '" class="' + (typed || !v ? 'on' : '') + '">' + esc(t.type) + '</button>' +
             '<button type="button" role="tab" data-sigmode="draw" aria-selected="' + (v && v.kind === 'draw' ? 'true' : 'false') + '" class="' + (v && v.kind === 'draw' ? 'on' : '') + '">' + esc(t.draw) + '</button></div>' +
-            '<div data-sigtype ' + (v && v.kind === 'draw' ? 'hidden' : '') + '><input type="text" data-signame="' + b.id + '" aria-label="' + esc(t.signName) + '" placeholder="' + esc(t.signName) + '" autocomplete="name" value="' + esc(typed ? v.name : '') + '"><div class="typed" aria-hidden="true">' + esc(typed ? v.name : '') + '</div></div>' +
+            '<div data-sigtype ' + (v && v.kind === 'draw' ? 'hidden' : '') + '><input type="text" data-signame="' + b.id + '" aria-label="' + esc(t.signName) + '" placeholder="' + esc(t.signName) + '" autocomplete="' + (kiosk ? 'off' : 'name') + '" value="' + esc(typed ? v.name : '') + '"><div class="typed" aria-hidden="true">' + esc(typed ? v.name : '') + '</div></div>' +
             '<div data-sigdraw ' + (v && v.kind === 'draw' ? '' : 'hidden') + '><canvas width="640" height="180" data-canvas="' + b.id + '" aria-label="' + esc(t.signDraw) + '" role="img"></canvas>' +
             '<div class="ffr-sig-row"><span>' + esc(t.signDraw) + '</span><button type="button" class="ffr-mini" data-sigclear="' + b.id + '">' + esc(t.clear) + '</button></div></div>' + err(b) + '</fieldset>';
         case 'payment':
-          var pl = FF.paymentLink(b, answers), paidNow = v && v.confirmed;
+          var pl = FF.paymentLink(b, answers), paidNow = v && v.confirmed, sess = seen(), plain = function (txt, extra) {
+            return '<div class="ffr-q"><div class="ffr-lab" style="font-weight:600;margin-bottom:8px">' + lab(b, null).replace(/^<legend>|<\/legend>$/g, '') + '</div><div class="ffr-pay"><span class="ffr-hint" style="font-size:.9rem">' + esc(txt) + '</span>' + (extra || '') + '</div>' + err(b) + '</div>';
+          };
+          if (waiting().length) return plain(FF.say(t, 'waitPay'));
+          if (sess.length && opts.onHold && !paidNow) {   // a place first, then the money
+            if (sess.some(function (x) { return !answers[x.id]; })) return plain(FF.say(t, 'pickFirst'));
+            if (pl.url && !mine()) return plain(pl.amount || '', '<button type="button" class="ffr-btn" id="' + id + '" data-hold>' + UI.icon('clock') + esc(FF.say(t, 'hold')) + '</button>');
+          }
           if (!pl.url) return '<div class="ffr-q"><div class="ffr-lab" style="font-weight:600;margin-bottom:8px">' + lab(b, null).replace(/^<legend>|<\/legend>$/g, '') + '</div><div class="ffr-pay"><span class="ffr-hint" style="font-size:.9rem">' + esc(pl.needs ? t.payChoose : t.noPay) + '</span></div>' + err(b) + '</div>';
           var href = pl.url + (pl.url.indexOf('?') >= 0 ? '&' : '?') + 'client_reference_id=' + encodeURIComponent(opts.token || 'preview') + (payEmail() ? '&prefilled_email=' + encodeURIComponent(payEmail()) : '');
           return '<fieldset class="ffr-q" aria-describedby="' + described(b) + '">' + lab(b) + help(b) + '<div class="ffr-pay"><div class="ffr-pay-top"><span class="ffr-pay-amt">' + esc(pl.amount || '') + '</span>' +
-            '<a class="ffr-btn" href="' + esc(href) + '" target="_blank" rel="noopener" data-paylink="' + b.id + '">' + UI.icon('external') + esc((b.props.button || t.pay) + (pl.amount && !b.props.button ? ' ' + pl.amount : '')) + '</a></div>' +
-            '<span class="ffr-hint">' + esc(t.payNote) + '</span>' +
+            (kiosk ? '<span class="ffr-qr" data-qr="' + esc(href) + '"></span>' : '<a class="ffr-btn" href="' + esc(href) + '" target="_blank" rel="noopener" data-paylink="' + b.id + '">' + UI.icon('external') + esc((b.props.button || t.pay) + (pl.amount && !b.props.button ? ' ' + pl.amount : '')) + '</a>') + '</div>' +
+            (mine() ? '<span class="ffr-hint ffr-held" role="status">' + esc(FF.say(t, 'held', { t: clock(held.until) })) + '</span>' : '') +
+            '<span class="ffr-hint">' + esc(kiosk ? FF.say(t, 'scanPay') : t.payNote) + '</span>' +
             '<label class="ffr-consent"><input type="checkbox" name="' + b.id + '" data-paid' + (paidNow ? ' checked' : '') + '><span>' + esc(t.paid) + '</span></label></div>' + err(b) + '</fieldset>';
         case 'consent':
           return '<div class="ffr-q"><label class="ffr-consent"><input type="checkbox" name="' + b.id + '" id="' + id + '" aria-describedby="' + described(b) + '"' + (v ? ' checked' : '') + '><span>' +
@@ -276,15 +292,55 @@
     }
 
     /* ---------------- frame */
+    var kiosk = opts.kiosk || null, places = opts.places || {}, held = null, holdTimer = null, notice = opts.notice || null, agreed = false;
+    byId._agree = { id: '_agree', type: 'consent', label: FF.say(t, 'agree'), props: {}, required: true };
+    var sessions = blocks.filter(function (b) { return b.type === 'session'; });
+    function spot(b, o) {   // {left, past, waiting}, from the server; a try-out shows every place free
+      return (places[b.id] || {})[o.id] || { left: o.places == null ? 10 : o.places, past: false, waiting: 0 };
+    }
+    /* '' fits, 'wait' full with a waiting list, or an error code */
+    function spotState(b, o) {
+      var p = spot(b, o), n = FF.groupSize(b, answers);
+      if (p.past) return 'over';
+      if (p.left >= n || mine(b, o)) return '';
+      if ((b.props || {}).waitlist !== false && n <= o.places) return 'wait';
+      return p.left > 0 ? 'few' : 'full';
+    }
+    function mine(b, o) { return held && held.until > Date.now() && held.key === holdKey(); }
+    function chosen(b) { return (b.options || []).filter(function (o) { return o.id === answers[b.id]; })[0]; }
+    function seen() { var vis = FF.visible(blocks, answers); return sessions.filter(function (b) { return vis[b.id]; }); }
+    function waiting() { return seen().filter(function (b) { var o = chosen(b); return o && spotState(b, o) === 'wait'; }); }
+    function holdKey() { return seen().map(function (b) { return b.id + answers[b.id] + FF.groupSize(b, answers); }).join(); }
+    function clock(ms) { return new Date(ms).toLocaleTimeString(s.lang || 'en', { hour: 'numeric', minute: '2-digit' }); }
+    function redraw(type) {
+      blocks.forEach(function (b) {
+        if (b.type !== type) return;
+        var w = root.querySelector('.ffr-b[data-id="' + b.id + '"]'); if (!w) return;
+        var on = document.activeElement, val = on && w.contains(on) && on.name === b.id ? on.value : null;
+        w.innerHTML = blockHtml(b);
+        if (val != null) { var again = w.querySelector('input[value="' + val + '"]'); if (again) again.focus({ preventScroll: true }); }
+      });
+    }
+    function noticeHtml() {
+      if (!notice || !(notice.purpose || notice.days)) return '';
+      return '<div class="ffr-why">' + (notice.purpose ? '<b>' + esc(FF.say(t, 'whyT')) + '</b><p>' + FF.richText(notice.purpose) + '</p>' : '') +
+        (notice.days ? '<p>' + esc(FF.say(t, 'daysP', { n: notice.days })) + '</p>' : '') + '</div>';
+    }
+    function agreeHtml() {
+      return notice && notice.agree ? '<div class="ffr-q ffr-agree"><label class="ffr-consent"><input type="checkbox" id="q-_agree" data-agree aria-describedby="e-_agree"' + (agreed ? ' checked' : '') + '><span>' + esc(FF.say(t, 'agree')) +
+        ' <span class="ffr-req">(' + esc(t.required) + ')</span></span></label><p class="ffr-err" id="e-_agree" hidden></p></div>' : '';
+    }
+
     var preview = mode === 'preview' ? '<div class="ffr-preview-bar">PREVIEW · answers are not saved</div>' : '';
     var head = '<header class="ffr-head"><h1 tabindex="-1">' + esc(form.title || 'Untitled form') + '</h1>' + (s.description ? '<p class="desc">' + FF.richText(s.description) + '</p>' : '') +
-      '<p class="meta">' + asked.length + ' ' + esc(t.nq[asked.length === 1 ? 0 : 1].toUpperCase()) + ' · ~' + FF.minutes(blocks) + ' ' + esc(t.min.toUpperCase()) + '</p></header>';
-    var foot = '<footer class="ffr-foot">' +
+      (opts.member ? '<p class="ffr-hello"><b>' + esc(FF.say(t, 'hello', { n: opts.member })) + '</b> ' + esc(FF.say(t, 'oneUse')) + '</p>' : '') +
+      '<p class="meta">' + asked.length + ' ' + esc(t.nq[asked.length === 1 ? 0 : 1].toUpperCase()) + ' · ~' + FF.minutes(blocks) + ' ' + esc(t.min.toUpperCase()) + '</p>' + noticeHtml() + '</header>';
+    var foot = kiosk ? '<footer class="ffr-foot"><span>' + esc(t.noPw) + '</span>' + (s.privacy_contact ? '<span>' + esc(t.privacy) + ': ' + esc(s.privacy_contact) + '</span>' : '') + '</footer>' : '<footer class="ffr-foot">' +
       (s.badge === false || (mode !== 'live' && s.hide_badge) ? '' : '<a class="brand" href="' + esc(location.origin + location.pathname) + '#landing" target="_blank" rel="noopener"><img src="_/theme/icon.svg" alt="">' + esc(t.made) + '</a>') +
       '<span>' + esc(t.noPw) + '</span>' + (mode === 'live' ? '<button type="button" data-report>' + esc(t.report) + '</button>' : '') +
       (s.privacy_contact ? '<span>' + esc(t.privacy) + ': ' + esc(s.privacy_contact) + '</span>' : '') + '</footer>';
 
-    var canLater = mode === 'live' && s.resume !== false && !!opts.onLater && asked.length >= 4 && FF.later.can();
+    var canLater = mode === 'live' && !kiosk && s.resume !== false && !!opts.onLater && asked.length >= 4 && FF.later.can();
     function showStep(dir) {
       var all = steps();
       if (anchor) { var idx = -1; all.forEach(function (st, i) { if (st.indexOf(anchor) >= 0) idx = i; }); if (idx >= 0) step = idx; }
@@ -299,7 +355,7 @@
         ((restored && step === 0) || resumed || opts.draftGone ? '<div class="ffr-notice" role="status"><span>' + esc(opts.draftGone ? t.gone : resumed ? t.resumed : t.kept) + '</span><button type="button" data-restart>' + esc(t.startOver) + '</button></div>' : '') +
         '<form class="ffr-form" novalidate><div class="ffr-errors" tabindex="-1" hidden></div><div class="step-in">' +
         ids.map(function (bid) { var b = byId[bid]; return '<div class="ffr-b" data-id="' + bid + '" data-type="' + b.type + '">' + blockHtml(b) + '</div>'; }).join('') +
-        '</div><div style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden" aria-hidden="true"><label>Leave this empty<input type="text" name="ffr_hp" tabindex="-1" autocomplete="off"></label></div>' +
+        '</div>' + (last ? agreeHtml() : '') + '<div style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden" aria-hidden="true"><label>Leave this empty<input type="text" name="ffr_hp" tabindex="-1" autocomplete="off"></label></div>' +
         '<div class="ffr-nav">' + (step > 0 ? '<button type="button" class="ffr-btn ghost" data-back>' + UI.icon('back') + esc(t.back) + '</button>' : '') +
         '<button type="submit" class="ffr-btn">' + esc(last ? (s.button || t.submit) : t.next) + (last ? '' : UI.icon('arrow')) + '</button>' +
         (focus && !last ? '<span class="ffr-hint">' + esc(t.enter) + '</span>' : '') +
@@ -310,7 +366,7 @@
         if (b.type === 'file') drawFiles(b);
         if (b.type === 'signature') wireCanvas(b);
       });
-      refresh();
+      refresh(); FF.qrs(body);
       if (dir) {
         if (!opts.embed) { var top = root.getBoundingClientRect().top + window.scrollY - 8; if (window.scrollY > top) window.scrollTo(0, Math.max(0, top)); }
         var first = body.querySelector('.ffr-b input:not([type=hidden]):not([name=ffr_hp]), .ffr-b textarea, .ffr-b select');
@@ -376,7 +432,9 @@
         else if (b.type === 'url' && !/^(https?:\/\/)?[^\s]+\.[^\s]+$/i.test(v)) e = 'url';
         else if (b.type === 'number') { var n = parseFloat(v); if (isNaN(n)) e = 'number'; else if ((p.min != null && n < p.min) || (p.max != null && n > p.max)) e = 'range'; }
         else if (b.type === 'multi' && ((p.min && v.length < p.min) || (p.max && v.length > p.max))) e = 'count';
-        if (b.type === 'payment' && b.required && !(v && v.confirmed)) e = FF.paymentLink(b, answers).url ? 'payment' : 'payment_choice';
+        if (b.type === 'session' && !empty && chosen(b)) { var ss = spotState(b, chosen(b)); if (ss && ss !== 'wait') e = ss === 'over' ? 'option' : ss; }
+        if (b.type === 'payment' && waiting().length) e = null;
+        else if (b.type === 'payment' && b.required && !(v && v.confirmed)) e = FF.paymentLink(b, answers).url ? 'payment' : 'payment_choice';
         else if ((b.type === 'choice' || b.type === 'multi') && [].concat(v).some(function (x) { return x === 'other:'; })) e = 'required';
         if (e) out[bid] = e;
       });
@@ -423,6 +481,8 @@
         var on = boxes.filter(function (x) { return x.checked; })[0], oth = root.querySelector('[data-other="' + bid + '"]');
         if (oth) oth.hidden = !(on && on.value === '__other');
         answers[bid] = on ? (on.value === '__other' ? 'other:' + (oth ? oth.value.trim() : '') : on.value) : undefined;
+      } else if (b.type === 'session') {
+        var sx = boxes.filter(function (x) { return x.checked; })[0]; answers[bid] = sx ? sx.value : undefined; drop();
       } else if (b.type === 'yesno') {
         var y = boxes.filter(function (x) { return x.checked; })[0]; answers[bid] = y ? y.value : undefined;
       } else if (b.type === 'rating' || b.type === 'scale') {
@@ -434,7 +494,27 @@
         answers[bid] = boxes[0] && boxes[0].checked ? { confirmed: true } : undefined;
       }
     }
+    /* the hold belongs to one choice: another session or group size lets it go here (the server keeps the last one) */
+    function drop() { if (held && held.key !== holdKey()) { held = null; } setTimeout(function () { redraw('payment'); FF.qrs(root); }, 0); }
+    function hold(btn) {
+      var ids = seen().map(function (b) { return b.id; }), errs = check(ids);
+      if (Object.keys(errs).length) { showErrors(errs); return; }
+      btn.disabled = true; var key = holdKey();
+      opts.onHold(clean()).then(function (r) {
+        places = r.places || places;
+        if (!r.until) return;
+        held = { until: Date.parse(r.until), key: key }; clearTimeout(holdTimer);
+        holdTimer = setTimeout(function () { held = null; if (!finished) redraw('payment'); }, Math.max(1000, held.until - Date.now()));
+        redraw('session'); redraw('payment'); FF.qrs(root);
+        var a = root.querySelector('[data-paylink]'); if (a) a.focus();
+      }, function (e) {
+        btn.disabled = false; var res = e && e.result;
+        if (res && res.places) { places = res.places; redraw('session'); redraw('payment'); }
+        if (res && res.errors) showErrors(res.errors); else UI.toast((e && e.message) || t.fail, 'error');
+      });
+    }
     function onInput(e) {
+      if (e.target.hasAttribute('data-agree')) { agreed = e.target.checked; if (agreed) { var ae = root.querySelector('#e-_agree'); if (ae) ae.hidden = true; } return; }
       var el = e.target, wrap = el.closest('.ffr-b'); if (!wrap) return;
       var bid = wrap.getAttribute('data-id'), b = byId[bid];
       if (el.name === 'ffr_hp') return;
@@ -442,10 +522,11 @@
       else if (el.hasAttribute('data-signame')) {
         var nm = el.value.trim(); wrap.querySelector('.typed').textContent = el.value;
         answers[bid] = nm ? { kind: 'type', name: nm } : undefined;
-      } else if (['choice', 'multi', 'yesno', 'rating', 'scale', 'consent', 'payment'].indexOf(b.type) >= 0) readGroup(bid);
+      } else if (['choice', 'multi', 'yesno', 'rating', 'scale', 'consent', 'payment', 'session'].indexOf(b.type) >= 0) readGroup(bid);
       else if (b.type === 'file') { if (e.type === 'change') addFiles(b, el.files); return; }
       else if (b.type === 'number') answers[bid] = el.value === '' ? undefined : el.value;
       else answers[bid] = el.value === '' ? undefined : el.value;
+      if (sessions.some(function (x) { return x.props.size_by === bid; })) { drop(); redraw('session'); }
       if (b.type === 'long' && b.props.maxlen) { var c = root.querySelector('[data-count="' + bid + '"]'); if (c) c.textContent = el.value.length + ' / ' + b.props.maxlen; }
       if (errors[bid]) { var ne = check([bid]); var el2 = root.querySelector('#e-' + bid); if (!ne[bid] && el2) { el2.hidden = true; delete errors[bid]; var f = root.querySelector('#q-' + bid); if (f) f.removeAttribute('aria-invalid'); } }
       touched(bid);
@@ -506,6 +587,7 @@
     function next() {
       var all = steps(), ids = all[step] || [];
       var errs = check(ids);
+      if (step >= all.length - 1 && notice && notice.agree && !agreed) errs._agree = 'agree';
       if (Object.keys(errs).length) { showErrors(errs); return; }
       if (step >= all.length - 1) return send();
       step++; anchor = all[step][all[step].length - 1];
@@ -526,17 +608,19 @@
     }
     function send() {
       var btn = root.querySelector('.ffr-nav [type=submit]'), hp = root.querySelector('[name=ffr_hp]');
-      var meta = { ms: Date.now() - t0, hp: hp ? hp.value : '', device: innerWidth < 700 ? 'phone' : innerWidth < 1100 ? 'tablet' : 'desktop', lang: s.lang || 'en', embed: !!opts.embed, draft: draftCode, resumed: !!opts.draft, times: {} };
+      var meta = { ms: Date.now() - t0, hp: hp ? hp.value : '', device: innerWidth < 700 ? 'phone' : innerWidth < 1100 ? 'tablet' : 'desktop', lang: s.lang || 'en', embed: !!opts.embed, draft: draftCode, resumed: !!opts.draft, times: {}, wait: waiting().map(function (b) { return b.id; }), notice: notice ? notice.v : 0, agreed: agreed };
       Object.keys(times).forEach(function (k) { meta.times[k] = Math.max(1, Math.round(times[k] / 1000)); });
       if (btn) { btn.disabled = true; btn.textContent = t.sending; }
       var done = opts.onSubmit ? opts.onSubmit(clean(), meta) : Promise.resolve(local());
       return Promise.resolve(done).then(function (r) {
         finished = true;
-        try { localStorage.removeItem(draftKey); if (mode === 'live') localStorage.setItem(doneKey, String(Date.now())); } catch (e) {}
+        clearTimeout(holdTimer);
+        if (!kiosk) try { localStorage.removeItem(draftKey); if (mode === 'live') localStorage.setItem(doneKey, String(Date.now())); } catch (e) {}
         ending(r || {});
       }, function (e) {
         if (btn) { btn.disabled = false; btn.textContent = s.button || t.submit; }
         var res = e && e.result;
+        if (res && res.places) { places = res.places; held = null; redraw('session'); redraw('payment'); }
         if (res && res.errors) {
           var all = steps(), first = Object.keys(res.errors)[0], idx = -1;
           all.forEach(function (st, i) { if (idx < 0 && st.indexOf(first) >= 0) idx = i; });
@@ -557,21 +641,25 @@
       var body = root.querySelector('.ffr-in'), look = e.look || 'tick';
       // {field} works inside an ending's address too, safely encoded
       var fill = function (u) { return String(u || '').replace(/\{([a-z0-9_]+)\}/g, function (all, k) { var v = pipe(all, extra); return v === all || v === '___' ? '' : encodeURIComponent(v); }); };
-      var redirect = fill(e.redirect), url = fill(e.url);
+      var redirect = kiosk ? '' : fill(e.redirect), url = kiosk ? '' : fill(e.url);
       lastDone = r;
       body.innerHTML = (s.progress !== false ? '<div class="ffr-progress"><i style="width:100%"></i></div>' : '') +
         '<div class="ffr-end look-' + look + '" role="status">' + (look === 'plain' ? '' : '<div class="tick" aria-hidden="true">' + (look === 'star' ? STAR : UI.icon(look === 'heart' ? 'heart' : 'check')) + '</div>') +
         (score ? '<div class="ffr-score">' + score.got + '<small>/ ' + score.max + ' · ' + esc(t.score) + '</small></div>' : '') +
         '<h2 tabindex="-1">' + esc(pipe(e.title, extra)) + '</h2>' + (e.text ? '<p>' + FF.richText(pipe(e.text, extra)) + '</p>' : '') +
         (e.event && e.event.date ? '<p class="ffr-when">' + UI.icon('date') + '<span><b>' + esc(pipe(e.event.title || form.title, extra)) + '</b>' + esc(eventText(e.event)) + '</span></p>' : '') +
+        seatText(r) + (r.review === 'waiting' ? '<p class="ffr-state wait">' + UI.icon('clock') + esc(FF.say(t, 'rwaiting')) + '</p>' : '') +
+        (r.queued ? '<p class="ffr-state wait">' + UI.icon('clock') + esc(FF.say(t, 'offline')) + '</p>' : '') +
         (redirect && mode === 'live' ? '<p class="ffr-hint">' + esc(t.redirect) + ' <a href="' + esc(redirect) + '" rel="noopener nofollow">' + esc(redirect) + '</a></p>' : '') +
         '<div class="ffr-end-acts">' +
         (url && e.button ? '<a class="ffr-btn" href="' + esc(url) + '" target="_blank" rel="noopener nofollow">' + esc(pipe(e.button, extra)) + UI.icon('arrow') + '</a>' : '') +
-        (e.event && e.event.date ? '<button type="button" class="ffr-btn ghost" data-cal>' + UI.icon('date') + esc(t.cal) + '</button>' : '') +
-        (s.receipt ? '<button type="button" class="ffr-btn ghost" data-print>' + UI.icon('download') + esc(t.print) + '</button>' : '') +
-        (mode === 'live' && s.public_results && s.results_on_end && form.slug ? '<a class="ffr-btn ghost" href="' + esc(location.origin + location.pathname + '#r/' + form.slug) + '"' + (opts.embed ? ' target="_blank" rel="noopener"' : '') + '>' + UI.icon('chart') + esc(t.seeResults) + '</a>' : '') +
+        (e.event && e.event.date && !kiosk ? '<button type="button" class="ffr-btn ghost" data-cal>' + UI.icon('date') + esc(t.cal) + '</button>' : '') +
+        (s.receipt && !kiosk ? '<button type="button" class="ffr-btn ghost" data-print>' + UI.icon('download') + esc(t.print) + '</button>' : '') +
+        (mode === 'live' && !kiosk && s.public_results && s.results_on_end && form.slug ? '<a class="ffr-btn ghost" href="' + esc(location.origin + location.pathname + '#r/' + form.slug) + '"' + (opts.embed ? ' target="_blank" rel="noopener"' : '') + '>' + UI.icon('chart') + esc(t.seeResults) + '</a>' : '') +
         (mode !== 'live' ? '<button type="button" class="ffr-btn ghost" data-again>' + UI.icon('refresh') + 'Fill it again</button>' : '') + '</div>' +
-        (s.receipt && r.ref ? '<p class="ffr-hint ffr-ref">' + esc(t.ref) + ' <b>' + esc(r.ref) + '</b></p>' : '') + '</div>' + foot;
+        (s.receipt && r.ref ? '<p class="ffr-hint ffr-ref">' + esc(t.ref) + ' <b>' + esc(r.ref) + '</b></p>' : '') + (r.code && opts.privateUrl ? (kiosk ? '<p class="ffr-hint">' + esc(FF.say(t, 'scanMine')) + '</p><span class="ffr-qr" data-qr="' + esc(opts.privateUrl(r.code)) + '"></span>' :
+          '<div class="ffr-mine"><h3>' + esc(FF.say(t, 'priv')) + '</h3><p>' + esc(FF.say(t, 'privP')) + '</p>' + FF.linkBox(opts.privateUrl(r.code), form.title, t, FF.say(t, 'priv')) + '</div>') : '') + '</div>' + foot;
+      FF.qrs(body);
       if (look === 'party') party(body.querySelector('.ffr-end'));
       var h = body.querySelector('h2'); if (h) h.focus({ preventScroll: true });
       if (redirect && mode === 'live') timers.push(setTimeout(function () { (window.top || window).location.href = redirect; }, 3500));
@@ -580,6 +668,12 @@
     }
 
     var lastDone = null;
+    function seatText(r) {
+      return (r.seats || []).map(function (x) {
+        var b = byId[x.q], o = b && (b.options || []).filter(function (y) { return y.id === x.s; })[0]; if (!o) return '';
+        return '<p class="ffr-state ' + (x.status === 'booked' ? 'good' : 'wait') + '">' + UI.icon(x.status === 'booked' ? 'check' : 'clock') + '<span><b>' + esc(FF.say(t, x.status)) + '</b> ' + esc([o.label, FF.sessionWhen(o, s.lang), o.place].filter(Boolean).join(' · ')) + '</span></p>';
+      }).join('');
+    }
     function eventText(ev) {
       var d = ev.date.split('-').map(Number), tm = (ev.time || '').split(':').map(Number), at = new Date(d[0], d[1] - 1, d[2], tm[0] || 0, tm[1] || 0), o = { weekday: 'long', day: 'numeric', month: 'long' };
       if (ev.time) { o.hour = 'numeric'; o.minute = '2-digit'; }
@@ -615,9 +709,7 @@
       opts.onLater({ answers: answers, anchor: anchor }, draftCode).then(function (r) {
         again(); draftCode = r.code; save();
         box.hidden = false;
-        box.innerHTML = '<h2>' + esc(t.laterT) + '</h2><p>' + esc(t.laterP.replace('{n}', r.days)) + '</p><input type="text" readonly value="' + esc(r.url) + '" aria-label="' + esc(t.laterT) + '"><div class="ffr-end-acts">' +
-          '<button type="button" class="ffr-btn" data-copylater>' + UI.icon('copy') + esc(t.copy) + '</button>' +
-          '<a class="ffr-btn ghost" href="mailto:?subject=' + encodeURIComponent(form.title || '') + '&amp;body=' + encodeURIComponent(r.url) + '">' + UI.icon('mail') + esc(t.mail) + '</a>' +
+        box.innerHTML = '<h2>' + esc(t.laterT) + '</h2><p>' + esc(t.laterP.replace('{n}', r.days)) + '</p>' + (sessions.length ? '<p class="ffr-hint">' + esc(mine() ? FF.say(t, 'laterHeld', { t: clock(held.until) }) : FF.say(t, 'laterNo')) + '</p>' : '') + FF.linkBox(r.url, form.title, t, t.laterT, true) + '<div class="ffr-end-acts">' +
           '<button type="button" class="ffr-btn ghost" data-hidelater>' + esc(t.back2) + '</button></div>';
         box.focus(); box.scrollIntoView({ block: 'nearest' }); sizePost();
       }, function (e) { again(); UI.toast((e && e.message) || t.fail, 'error'); });
@@ -627,8 +719,9 @@
     function onClick(e) {
       var el = e.target;
       var lt = el.closest('[data-later]'); if (lt) { e.preventDefault(); later(lt); return; }
-      var cl = el.closest('[data-copylater]');
-      if (cl) { e.preventDefault(); FF.copy(root.querySelector('[data-saved] input').value, t.copied); return; }
+      if (FF.linkClick(e, t)) { sizePost(); return; }
+      var hb = el.closest('[data-hold]'); if (hb) { e.preventDefault(); hold(hb); return; }
+      var out = kiosk && el.closest('a[href]'); if (out && !out.hasAttribute('data-jump')) { e.preventDefault(); return; }
       if (el.closest('[data-hidelater]')) { e.preventDefault(); root.querySelector('[data-saved]').hidden = true; sizePost(); return; }
       if (el.closest('[data-print]')) { e.preventDefault(); receipt(); return; }
       if (el.closest('[data-cal]')) { e.preventDefault(); var ev = Object.assign({}, lastDone.ending.event); ev.title = pipe(ev.title || form.title); FF.calendar(ev); return; }
@@ -708,7 +801,8 @@
     if (opts.embed && window.ResizeObserver) { try { new ResizeObserver(sizePost).observe(root); } catch (e) {} }
 
     return {
-      destroy: function () { document.removeEventListener('keydown', onKey); timers.forEach(clearTimeout); clearTimeout(progTimer); },
+      destroy: function () { document.removeEventListener('keydown', onKey); timers.forEach(clearTimeout); clearTimeout(progTimer); clearTimeout(holdTimer); },
+      started: function () { return started || finished; }, finished: function () { return finished; },
       answers: function () { return answers; },
       step: function () { return step; },
       next: next

@@ -685,6 +685,20 @@ ok(call("drop_trial", af, tr["id"]))
 ok(call("delete_form", af)); ok(call("delete_form", sf)); ok(call("delete_form", hf))
 assert not [x for t_ in (T.seats, T.links, T.docs) for x in t_.search(is_demo=False)], "deleting a form deletes everything that hangs on it"
 
+# ---------------------------------------------------------------------------------- the Québec templates
+Qc = M["QcTemplates"]
+sys.path.insert(0, str(PROJECT / "tools"))
+import qc_templates  # noqa: E402
+assert (PROJECT / "theme" / "assets" / "ff-qc.js").read_text(encoding="utf-8") == qc_templates.text(Qc.templates()), "run: python tools/qc_templates.py"
+for t_ in Qc.templates():
+    cb = L.clean_blocks(t_["blocks"])
+    assert len(cb) == len(t_["blocks"]) and not L.safety_problems(t_["title"], cb, L.clean_settings(t_["settings"], cb)), t_["key"]
+    assert not any(b["type"] == "date" for b in cb), "no birth dates"
+sm = M["seo_routes"].sitemap_xml("https://x.test")
+for path_, lang_, one in Qc.paths():
+    pg_ = Qc.page_html("https://x.test", one, lang_) if one else Qc.index_html("https://x.test", lang_)
+    assert "https://x.test%s</loc>" % path_ in sm and 'rel="canonical" href="https://x.test%s"' % path_ in pg_ and "hreflang" in pg_
+
 PUBLIC = {"log_client_error", "session_ping", "get_me", "submit_feedback", "legal_state", "legal_accept", "get_public_form", "fill_progress", "upload_file",
           "submit_response", "report_form", "get_live_results", "save_draft", "get_draft", "lifetime_status", "lifetime_confirm",
           "hold_place", "get_mine", "cancel_place", "answer_review", "my_document", "get_review", "review_decide"}

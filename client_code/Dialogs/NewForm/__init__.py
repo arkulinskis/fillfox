@@ -12,8 +12,8 @@ SAMPLE = ("Your name *\nEmail *\nWhich workshop? (Pottery / Weaving / Printmakin
 
 
 class NewForm(NewFormTemplate):
-    """New form, five ways: blank, a template (FF.TEMPLATES), pasted questions (FF.parseQuestions guesses each type,
-    shown live), a Google Forms link (import_google_form), or a Fillfox JSON file. Opens the editor on success."""
+    """New form, six ways: blank, a template (FF.TEMPLATES), pasted questions (FF.parseQuestions guesses each type,
+    shown live), a photo of a paper form (its own page, #paper), a Google Forms link (import_google_form), or a Fillfox JSON file. Opens the editor on success."""
 
     def __init__(self, tab="start", **properties):
         super().__init__(**properties)
@@ -47,6 +47,11 @@ class NewForm(NewFormTemplate):
     @handle("tab_paste", "click")
     def tab_paste_click(self, **event_args):
         self._show("paste")
+
+    @handle("tab_paper", "click")
+    def tab_paper_click(self, **event_args):
+        self.raise_event("x-close-alert", value=None)
+        router.go("paper")
 
     @handle("tab_google", "click")
     def tab_google_click(self, **event_args):

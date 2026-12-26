@@ -4,7 +4,7 @@ from anvil import *
 from ._anvil_designer import ResultsTemplate
 from ... import ff, router, state
 
-TABS = ("summary", "answers", "dropoff", "compare", "unfinished", "spam")
+TABS = ("summary", "answers", "dropoff", "compare", "unfinished", "places", "approvals", "members", "spam")
 
 
 def _median(xs):
@@ -36,7 +36,7 @@ def _matches(value, key):
 
 
 class Results(ResultsTemplate):
-    """#results/<id>[/answers|dropoff|compare|unfinished|spam]: what people answered. Summary (a card per question: bars, NPS, quiz
+    """#results/<id>[/answers|dropoff|compare|unfinished|places|approvals|members|spam]: what people answered. Summary (a card per question: bars, NPS, quiz
     scores, latest text answers), every answer (search, open one, delete, erase a person, CSV), drop-off (the form as a paper
     path, cut where people leave), two groups compared (lifetime access), unfinished answers and the Spam folder. The numbers come from FF.results (ff-results.js, same maths as the JavaScript version); this page
     draws them with RepeatingPanels. Demo examples are read-only ("Use a copy")."""
@@ -53,6 +53,7 @@ class Results(ResultsTemplate):
         self._dupe_ids = []
         self.rows_panel.add_event_handler("x-open", self._open)
         self.spam_panel.add_event_handler("x-spam", self._spam_do)
+        self.coach_panel.add_event_handler("x-measure", self._measure)
         self.load()
 
     def load(self):
@@ -97,9 +98,18 @@ class Results(ResultsTemplate):
         self.n_unfinished.text = str(d.get("partial_count") or 0)
         self.n_spam.text = str(len(d.get("spam") or []))
         self.tab_spam.visible = not ro
+        sessions, reviews, members = d.get("sessions") or [], d.get("reviews") or [], d.get("members") or []
+        waiting = len([r for r in reviews if r.get("review") in ("waiting", "more")])
+        self.n_places.text = "%d/%d" % (sum(s["taken"] for s in sessions), sum(s["places"] for s in sessions))
+        self.n_approvals.text = str(waiting)
+        self.n_members.text = "%d/%d" % (len([m for m in members if m.get("answered")]), len([m for m in members if m.get("answered") or not m.get("ended")]))
+        self.tab_places.visible = bool(sessions) or self._tab == "places"  # only for forms that use them
+        self.tab_approvals.visible = bool(reviews) or bool(d.get("steps")) or self._tab == "approvals"
+        self.tab_members.visible = not ro and (bool(members) or self._tab == "members")
         for name, link in (("summary", self.tab_summary), ("answers", self.tab_answers),
                            ("dropoff", self.tab_dropoff), ("compare", self.tab_compare),
-                           ("unfinished", self.tab_unfinished), ("spam", self.tab_spam)):
+                           ("unfinished", self.tab_unfinished), ("places", self.tab_places),
+                           ("approvals", self.tab_approvals), ("members", self.tab_members), ("spam", self.tab_spam)):
             state.set_attr(link, "href", router.href("results", self._id, name))
             link.classes["on"] = name == self._tab
             state.set_attr(link, "aria-current", "page" if name == self._tab else None)
@@ -217,6 +227,7 @@ class Results(ResultsTemplate):
         self.dropoff_part.visible = self._tab == "dropoff"
         self.compare_part.visible = self._tab == "compare"
         self.spam_part.visible = self._tab == "spam"
+        self.desk_view.visible = self._tab in ("places", "approvals", "members")
         if self._tab == "summary":
             self._summary()
         elif self._tab == "dropoff":
@@ -225,8 +236,17 @@ class Results(ResultsTemplate):
             self.compare_view.load(self._d, self._qs, self._d.get("example") or "")
         elif self._tab == "spam":
             self._spam()
+        elif self._tab in ("places", "approvals"):
+            self.desk_view.open("desk." + self._tab, ff.js(self._d), self._refresh)
+        elif self._tab == "members":
+            self.desk_view.open("desk.members", self._id, self._d["form"].get("slug"))
         else:
             self._table()
+
+    def _refresh(self, redraw=True, *args):
+        """The lists on Places and Approvals changed something: read again (redraw False: they drew it themselves)."""
+        if redraw:
+            self.load()
 
     # ---- summary
     def _summary(self):
@@ -274,7 +294,7 @@ class Results(ResultsTemplate):
     def _open(self, response_id, **event_args):
         from ...Dialogs.AnswerDetail import AnswerDetail
         det = ff.results_detail(self._d, response_id)
-        what = alert(AnswerDetail(detail=det), buttons=[], large=True, role="app-dialog") if det else None
+        what = alert(AnswerDetail(detail=det, form_id=self._id, response_id=response_id), buttons=[], large=True, role="app-dialog") if det else None
         if what == "print":
             ff.results_print(self._d, response_id)
         elif what == "delete":
@@ -354,6 +374,10 @@ class Results(ResultsTemplate):
         if ro:
             for tip in tips:
                 tip["href"] = ""
+        planned = [t["key"] + t["block"] for t in d.get("trials") or [] if t["state"] == "planned"]
+        for tip in tips:
+            tip["measure"] = "" if ro else "on" if tip["key"] + tip["block"] in planned else "yes"
+        self.trials_view.open("desk.trials", ff.js(d), self._refresh)
         self.coach_panel.items = tips
         self.coach_panel.visible = bool(tips)
         if c.get("waiting"):
@@ -363,6 +387,13 @@ class Results(ResultsTemplate):
         else:
             self.coach_note.text = ("%d%% of people who start finish. Nothing stands out: this form is doing well." % c.get("rate", 0)
                                     if c.get("good") else "%d%% of people who start finish. No single question stands out yet." % c.get("rate", 0))
+
+    def _measure(self, tip, **event_args):
+        r = state.call("plan_trial", self._id, tip["key"], tip["title"], tip["block"])
+        if r:
+            self._d["trials"] = r["trials"]
+            state.toast("The measuring starts when you save your change in the editor.", "ok")
+            self._coach()
 
     # ---- buttons
     @handle("csv_button", "click")

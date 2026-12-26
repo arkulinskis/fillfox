@@ -49,6 +49,9 @@
         c.bigs.push({ b: pct(right, n) + '%', s: 'got it right' });
       }
       c.bars = bars(rows, n, { noTop: quiz });
+    } else if (t === 'session') {
+      c.bars = bars((b.options || []).map(function (o) { return [FF.sessionText(o), vals.filter(function (v) { return v === o.id; }).length]; }), n, { noTop: true });
+      c.notes.push('Who has a place and who waits is on the Places tab.');
     } else if (t === 'yesno') {
       var y = vals.filter(function (v) { return v === 'yes'; }).length;
       c.bigs.push({ b: pct(y, n) + '%', s: 'said yes' });
@@ -251,12 +254,12 @@
 
   /* Questions people can filter the results by: [{id, label, opts: [{id, label}]}] */
   function filterable(D) {
-    return D.form.blocks.filter(function (b) { return ['choice', 'dropdown', 'multi', 'yesno', 'rating', 'scale'].indexOf(b.type) >= 0; }).map(function (b) {
+    return D.form.blocks.filter(function (b) { return ['choice', 'dropdown', 'multi', 'yesno', 'rating', 'scale', 'session'].indexOf(b.type) >= 0; }).map(function (b) {
       var o = [];
       if (b.type === 'yesno') o = [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }];
       else if (b.type === 'rating') { for (var k = (b.props.max || 5); k >= 1; k--) o.push({ id: String(k), label: k + ' ★' }); }
       else if (b.type === 'scale') { var lo = b.props.min == null ? 0 : b.props.min, hi = b.props.max == null ? 10 : b.props.max; for (var s = lo; s <= hi; s++) o.push({ id: String(s), label: String(s) }); }
-      else { o = (b.options || []).map(function (x) { return { id: x.id, label: x.label }; }); if (b.props && b.props.other) o.push({ id: 'other:', label: 'Other (typed)' }); }
+      else { o = (b.options || []).map(function (x) { return { id: x.id, label: FF.optLabel(b, x.id) }; }); if (b.props && b.props.other) o.push({ id: 'other:', label: 'Other (typed)' }); }
       return { id: b.id, label: (b.label || b.key || 'Question').slice(0, 80), opts: o };
     });
   }
@@ -270,7 +273,7 @@
     var build = '#edit/' + encodeURIComponent(f.id), design = build + '/design', settings = build + '/settings';
     var blocks = f.blocks, byId = {}; blocks.forEach(function (b) { byId[b.id] = b; });
     var asked = blocks.filter(FF.isAsked), tips = [];
-    function tip(title, text, href, cta) { tips.push({ title: title, text: text, href: href, cta: cta || 'Fix it in the editor' }); }
+    function tip(key, block, title, text, href, cta) { tips.push({ key: key, block: block || '', title: title, text: text, href: href, cta: cta || 'Fix it in the editor' }); }
     // where people leave (same reading as the funnel: the question they reached but didn't answer)
     var steps = fu.steps || [], worst = null;
     steps.forEach(function (st, i) {
@@ -281,28 +284,28 @@
     if (worst && worst.b && worst.lost >= Math.max(2, starts * 0.1) && worst.lost >= lostEnd) {
       var lbl = '“' + (worst.b.label || worst.b.key).slice(0, 60) + '”';
       if (worst.b.type === 'email' || worst.b.type === 'phone') {
-        if (worst.i < steps.length / 2) tip('Ask for the ' + (worst.b.type === 'email' ? 'email' : 'phone number') + ' at the end',
+        if (worst.i < steps.length / 2) tip('contact', worst.b.id, 'Ask for the ' + (worst.b.type === 'email' ? 'email' : 'phone number') + ' at the end',
           pct(worst.lost, starts) + '% of people stop at ' + lbl + '. People share contact details more easily once they\'ve answered the rest. Drag it to the end' + (worst.b.required ? ' or make it optional.' : '.'), build);
-        else tip('Say why you need ' + lbl, pct(worst.lost, starts) + '% stop there. A short reason under the question ("only for the reminder") helps people trust it' + (worst.b.required ? ', or make it optional.' : '.'), build);
+        else tip('why', worst.b.id, 'Say why you need ' + lbl, pct(worst.lost, starts) + '% stop there. A short reason under the question ("only for the reminder") helps people trust it' + (worst.b.required ? ', or make it optional.' : '.'), build);
       } else if (worst.b.required) {
-        tip('Make ' + lbl + ' optional', pct(worst.lost, starts) + '% of people who started stop there, and it\'s required. Optional questions lose fewer people: you still get most answers.', build);
+        tip('optional', worst.b.id, 'Make ' + lbl + ' optional', pct(worst.lost, starts) + '% of people who started stop there, and it\'s required. Optional questions lose fewer people: you still get most answers.', build);
       } else if (['long', 'file', 'signature', 'ranking'].indexOf(worst.b.type) >= 0) {
-        tip('Lighten ' + lbl, pct(worst.lost, starts) + '% stop there. ' + ({ long: 'A long typed answer is hard work: try choices, or move it to the end.', file: 'Uploads are hard on phones: move it to the end or make it a link.', signature: 'Signing feels serious: explain why, or move it to the end.', ranking: 'Ranking takes effort: try "pick your top 2" instead.' }[worst.b.type]), build);
-      } else tip('Look at ' + lbl, pct(worst.lost, starts) + '% stop there. Is it clear? Try shorter wording, fewer options, or moving it later.', build);
+        tip('lighten', worst.b.id, 'Lighten ' + lbl, pct(worst.lost, starts) + '% stop there. ' + ({ long: 'A long typed answer is hard work: try choices, or move it to the end.', file: 'Uploads are hard on phones: move it to the end or make it a link.', signature: 'Signing feels serious: explain why, or move it to the end.', ranking: 'Ranking takes effort: try "pick your top 2" instead.' }[worst.b.type]), build);
+      } else tip('look', worst.b.id, 'Look at ' + lbl, pct(worst.lost, starts) + '% stop there. Is it clear? Try shorter wording, fewer options, or moving it later.', build);
     } else if (lostEnd >= Math.max(2, starts * 0.1)) {
-      tip('People stop right before sending', pct(lostEnd, starts) + '% answered everything but never pressed the button. Check the last page: a clear button text ("Send my RSVP") and nothing surprising at the end.', design, 'Change the button');
+      tip('send', '', 'People stop right before sending', pct(lostEnd, starts) + '% answered everything but never pressed the button. Check the last page: a clear button text ("Send my RSVP") and nothing surprising at the end.', design, 'Change the button');
     }
-    if (asked.length > 8 && out.rate < 60) tip('Cut it to the essentials', asked.length + ' questions and ' + out.rate + '% finish. Shorter forms finish more often (3-question forms beat 10-question ones by about 28%). Remove what you won\'t use, or split it in two.', build);
+    if (asked.length > 8 && out.rate < 60) tip('shorter', '', 'Cut it to the essentials', asked.length + ' questions and ' + out.rate + '% finish. Shorter forms finish more often (3-question forms beat 10-question ones by about 28%). Remove what you won\'t use, or split it in two.', build);
     var phones = rs.filter(function (r) { return r.device === 'phone'; }).length;
-    if (rs.length >= 5 && phones / rs.length > 0.6 && s.layout !== 'focus') tip('Try one question at a time', pct(phones, rs.length) + '% answer on a phone. The one-question-at-a-time layout is easier with a thumb and shows clear progress.', design, 'Change the layout');
+    if (rs.length >= 5 && phones / rs.length > 0.6 && s.layout !== 'focus') tip('focus', '', 'Try one question at a time', pct(phones, rs.length) + '% answer on a phone. The one-question-at-a-time layout is easier with a thumb and shows clear progress.', design, 'Change the layout');
     var secs = rs.map(function (r) { return r.seconds; }).filter(function (x) { return x; }).sort(function (a, b) { return a - b; });
     if (secs.length >= 5) {
       var med = secs[Math.floor(secs.length / 2)] / 60, est = FF.minutes(blocks);
-      if (med >= 2 && med > est * 2) tip('It takes longer than it says', 'People take about ' + Math.round(med) + ' min, but the form promises ~' + est + ' min. Shorten the questions that need typing, or say the real time in the description.', build);
+      if (med >= 2 && med > est * 2) tip('time', '', 'It takes longer than it says', 'People take about ' + Math.round(med) + ' min, but the form promises ~' + est + ' min. Shorten the questions that need typing, or say the real time in the description.', build);
     }
     var req = asked.filter(function (b) { return b.required; }).length;
-    if (asked.length >= 4 && req / asked.length > 0.8) tip('Make fewer questions required', req + ' of ' + asked.length + ' questions are required. Keep the must-haves required and let people skip the rest.', build);
-    if (s.progress === false && asked.length > 5) tip('Show the progress bar', 'With ' + asked.length + ' questions, people like to see how far they are.', design, 'Turn it on');
+    if (asked.length >= 4 && req / asked.length > 0.8) tip('required', '', 'Make fewer questions required', req + ' of ' + asked.length + ' questions are required. Keep the must-haves required and let people skip the rest.', build);
+    if (s.progress === false && asked.length > 5) tip('progress', '', 'Show the progress bar', 'With ' + asked.length + ' questions, people like to see how far they are.', design, 'Turn it on');
     out.tips = tips.slice(0, 4).map(function (t, i) { t.num = '0' + (i + 1); return t; });
     out.good = !out.tips.length && out.rate >= 60;
     return out;
@@ -325,9 +328,12 @@
     });
     return out;
   }
-  function mountPublic(el, form, preview, embed, onReport, ticket) {
+  function mountPublic(el, form, preview, embed, onReport, ticket, more) {
+    more = more || {};
     var p = hashParams(), tok = token(form.slug), dead = false, ctl = null, asked = p.resume, saved = /^([a-z0-9]{24})\.([\w\-]{20,24})$/.exec(p.resume || '');
     delete p.preview; delete p.embed; delete p.resume;
+    var member = more.member ? p.m : null; if (more.member) delete p.m;
+    if (more.member && form.settings.member_block) { var mb = form.blocks.filter(function (b) { return b.id === form.settings.member_block && b.type === 'short'; })[0]; if (mb) p[mb.key] = more.member; }
     if (embed) document.documentElement.style.background = 'transparent';
     document.title = form.title + ' · Fillfox';
     var proof = null;
@@ -338,16 +344,18 @@
       prove();
       ctl = FF.render(el, form, {
         mode: preview ? 'preview' : 'live', embed: embed, params: p, token: preview ? 'preview' : tok, draft: draft, draftGone: gone,
+        places: more.places, notice: more.notice, member: more.member, privateUrl: function (code) { return FF.formUrl(code).replace('#f/', '#my/'); },
+        onHold: preview ? null : function (answers) { return proof.then(function (n) { return UI.apiQuiet('hold_place', form.slug, tok, answers, { proof: n }); }); },
         onPayOpen: function () { if (!preview) UI.apiQuiet('fill_progress', form.slug, tok, 0, null).catch(function () {}); },
         onProgress: function (reached, answers) { UI.apiQuiet('fill_progress', form.slug, tok, reached, answers).catch(function () {}); },
         upload: preview ? null : function (file, bid) { return UI.upload('upload_file', file, form.slug, tok, bid); },
         onLater: preview ? null : function (d, old) {
           var box;
           return FF.later.lock({ answers: d.answers, anchor: d.anchor, token: tok }).then(function (b) { box = b; return UI.apiQuiet('save_draft', form.slug, b.blob, old); })
-            .then(function (r) { return { code: r.code, days: r.days, url: FF.formUrl(form.slug, 'resume=' + r.code + '.' + box.key) }; });
+            .then(function (r) { return { code: r.code, days: r.days, url: FF.formUrl(form.slug, (member ? 'm=' + member + '&' : '') + 'resume=' + r.code + '.' + box.key) }; });
         },
         onSubmit: preview ? null : function (answers, meta) {
-          return proof.then(function (n) { meta.proof = n; return UI.apiQuiet('submit_response', form.slug, tok, answers, meta); })
+          return proof.then(function (n) { meta.proof = n; if (member) meta.member = member; return UI.apiQuiet('submit_response', form.slug, tok, answers, meta); })
             .then(function (r) { token(form.slug, true); return r; });
         },
         onRestart: function () { tok = token(form.slug, true); location.reload(); },
@@ -363,7 +371,7 @@
     return { destroy: function () { dead = true; if (ctl) ctl.destroy(); }, answers: function () { return ctl ? ctl.answers() : {}; } };
   }
   /* (preview / embed flags from the address: #f/<slug>?preview=1&embed=1) */
-  function flags() { var p = hashParams(); return { preview: p.preview === '1', embed: p.embed === '1' }; }
+  function flags() { var p = hashParams(); return { preview: p.preview === '1', embed: p.embed === '1', member: /^[a-z0-9]{24}$/.test(p.m || '') ? p.m : '' }; }
 
   FF.results = { summary: summary, funnel: funnel, table: table, detail: detail, csv: csv, dupes: dupes, filterable: filterable, coach: coach, print: print, spam: spam };
   FF.publicForm = { mount: mountPublic, flags: flags };

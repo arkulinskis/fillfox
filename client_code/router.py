@@ -21,6 +21,10 @@ PAGES = {
     "results": ("user", "Results"),
     "f": (None, "Form"),
     "r": (None, "Live results"),
+    "my": (None, "Your private page"),
+    "review": (None, "Approval"),
+    "kiosk": (None, "Kiosk"),
+    "paper": ("user", "From paper to a form"),
     "profile": ("user", "Your profile"),
     "admin": ("admin", "Admin"),
 }
@@ -57,6 +61,18 @@ def _form(name):
     if name == "r":
         from .Pages.LiveResults import LiveResults
         return LiveResults
+    if name == "my":
+        from .Pages.Mine import Mine
+        return Mine
+    if name == "review":
+        from .Pages.Review import Review
+        return Review
+    if name == "kiosk":
+        from .Pages.Kiosk import Kiosk
+        return Kiosk
+    if name == "paper":
+        from .Pages.Paper import Paper
+        return Paper
     if name == "profile":
         from .Pages.Profile import Profile
         return Profile
@@ -82,6 +98,13 @@ def home_page():
 def show():
     """Open the page for the current address."""
     name, args = parse(window.location.hash)
+    keep = str(window.FF.kiosk.on())  # this device is a kiosk: every address leads back to its form, Back shows nothing
+    if keep:
+        if window.location.hash != keep:
+            window.history.pushState(None, "", keep)
+            if window.UI_READY:
+                return
+        name, args = parse(keep)
     if name not in PAGES:
         name, args = home_page(), []
     who = PAGES[name][0]

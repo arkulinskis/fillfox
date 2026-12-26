@@ -76,6 +76,8 @@ def _label(el):
 
 
 def _save_fields():
+    if window.FF.kiosk.on():
+        return  # a kiosk keeps nothing between two people
     fields = _fields()
     values = []
     for i, el in enumerate(fields):
