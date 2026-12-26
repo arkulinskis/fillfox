@@ -170,7 +170,7 @@ as_user(None)
 assert denied("my_forms") and denied("create_form", "x")
 as_user(ana)
 home = call("my_forms")
-assert M["DemoData"].state() == "loaded" and len(home["examples"]) == 5 and home["mine"] == [], "demo loads on first visit"
+assert M["DemoData"].state() == "loaded" and len(home["examples"]) == 6 and home["mine"] == [], "demo loads on first visit"
 fid = ok(call("create_form", "  Sign-up  ", [{"type": "short", "label": "Name", "required": True}], {"accent": "javascript:alert(1)"}))["id"]
 ed = call("get_form_edit", fid)
 assert ed["title"] == "Sign-up" and ed["status"] == "draft" and ed["settings"]["accent"] == "#0a0a0a" and ed["blocks"][0]["key"] == "name"
@@ -431,7 +431,7 @@ call("my_forms")
 assert M["DemoData"].state() == "removed", "removed demo data doesn't come back by itself"
 as_user(admin)
 ok(call("demo_load")); ok(call("demo_load"))
-assert len(T.forms.search(is_demo=True)) == 5, "reloading replaces the demo instead of doubling it"
+assert len(T.forms.search(is_demo=True)) == 6, "reloading replaces the demo instead of doubling it"
 as_user(ana)
 ok(call("delete_form", fid))
 assert T.forms.get(slug=slug) is None

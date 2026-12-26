@@ -1,4 +1,4 @@
-"""Demo content, so the app never looks empty: five example forms with realistic (fictional) answers.
+"""Demo content, so the app never looks empty: six example forms with realistic (fictional) answers.
 Loaded automatically the first time anyone opens the app (ensure_loaded), removed or reloaded from
 Admin -> Demo data. Removing it is remembered: it doesn't come back by itself.
 
@@ -21,7 +21,7 @@ DEMO_USERS = [
     ("Ines Ozola", "ines.demo@example.com"),
 ]
 # Tables that hold demo rows (each has an is_demo column). Children before parents.
-DEMO_TABLES = ["files", "reports", "responses", "forms"]
+DEMO_TABLES = ["files", "reports", "seats", "links", "docs", "responses", "forms"]
 
 
 def opt(*labels, values=None):
@@ -142,8 +142,30 @@ QUOTE = {
     ],
     "n": 12, "partial": 4, "views": 37,
 }
-FORMS = [CAFE, MEETUP, QUIZ, BUGS, QUOTE]
-SLUGS = ["democafe", "demomeetup", "demoquebec", "demobugs", "demokombucha"]
+def group(oid, label, place, places):
+    return {"id": oid, "label": label, "date": "", "time": "", "minutes": 150, "place": place, "places": places}
+
+
+CLAY = {   # groups without a date, so the example never runs out
+    "title": "Clay course for beginners (made up)", "owner": 1,
+    "settings": {"description": "Eight weeks at the wheel, everything included. Pick a group: when it's full, you can join its waiting list.",
+                 "layout": "classic", "accent": "#7a3e1d", "font": "plex", "cover": "band", "receipt": True,
+                 "purpose": "We use your email only for this course, and what you tell us about you only to plan the class.", "retention_days": 365,
+                 "approval": {"on": True, "steps": [{"id": "teach", "name": "Teacher"}]},
+                 "endings": [{"id": "end", "title": "Thank you, {name}!", "text": "Theo reads every sign-up. Your private page shows the answer."}]},
+    "blocks": [
+        q("clname", "short", "Your name", required=True, key="name"),
+        q("clmail", "email", "Your email", required=True, key="email"),
+        q("clgrp", "session", "Which group?", required=True, key="group", props={"waitlist": True},
+          options=[group("tue", "Tuesday evenings, 18:30", "Studio 1", 7), group("thu", "Thursday mornings, 9:30", "Studio 1", 8), group("sat", "Saturdays, 10:00", "Studio 2", 6)]),
+        q("clhand", "yesno", "Have you worked with clay before?", key="before"),
+        q("clbet", "long", "Anything we should know?", key="better", help="Stairs, a language you prefer, a friend in the same group."),
+    ],
+    "n": 21, "partial": 5, "views": 48,
+}
+FORMS = [CAFE, MEETUP, QUIZ, BUGS, QUOTE, CLAY]
+CLAY_NOTES = ["I'd like to be with my sister.", "The stairs are hard for me.", "French is easier for me.", ""]
+SLUGS = ["democafe", "demomeetup", "demoquebec", "demobugs", "demokombucha", "democlay"]
 
 FIRST = ["Lea", "Sam", "Noor", "Gabriel", "Chloe", "Amir", "Rosalie", "Jun", "Felix", "Priya", "Olivier", "Maelle", "Kofi",
          "Sofia", "Mathis", "Hana", "Emile", "Zoe", "Rafael", "Ines", "Lucas", "Anais", "Tomas", "Yara"]
@@ -180,7 +202,7 @@ def _answers(blocks, rnd, i):
         elif t == "email":
             a[bid] = "%s.%s%d@example.com" % (first.lower(), last.lower(), i)
         elif t == "long":
-            a[bid] = rnd.choice(PROJECTS if key == "project" else BETTER if key == "better" else BUG_STEPS)
+            a[bid] = rnd.choice(CLAY_NOTES if bid == "clbet" else PROJECTS if key == "project" else BETTER if key == "better" else BUG_STEPS)
             if not a[bid]:
                 a.pop(bid)
         elif t == "scale":
@@ -193,6 +215,8 @@ def _answers(blocks, rnd, i):
                 a[bid] = b["correct"][0]
             else:
                 a[bid] = rnd.choices([o["id"] for o in opts], weights=[5, 3, 2, 1, 1, 1][:len(opts)])[0]
+        elif t == "session":
+            a[bid] = rnd.choices([o["id"] for o in b["options"]], weights=[4, 2, 4])[0]
         elif t == "multi":
             opts = [o["id"] for o in b["options"]]
             a[bid] = rnd.sample(opts, rnd.randint(1, min(3, len(opts))))
@@ -269,7 +293,29 @@ def build_form(spec, owner, rnd, is_demo=True, slug=None):
     for i in range(0, len(rows), 300):
         app_tables.responses.add_rows(rows[i:i + 300])
     f["last_response"] = last
+    if any(b["type"] == "session" for b in blocks):
+        _places(f, is_demo)
     return f
+
+
+def _places(f, is_demo):
+    """Places, waiting list and decisions of the course example, in the order people signed up."""
+    b = next(x for x in f["blocks"] if x["type"] == "session")
+    used: dict = {}
+    rows = sorted(app_tables.responses.search(form=f, status="complete"), key=lambda r: r["submitted"])
+    for i, r in enumerate(rows):
+        sid = (r["answers"] or {}).get(b["id"])
+        o = next((x for x in b["options"] if x["id"] == sid), None)
+        if o is not None:
+            free = used.get(sid, 0) < o["places"]
+            used[sid] = used.get(sid, 0) + 1
+            app_tables.seats.add_row(form=f, block_id=b["id"], session=sid, token=r["token"], status="booked" if free else "waiting", n=1, created=r["submitted"],
+                                     response=r, paid=False, over=False, is_demo=is_demo)
+        if i < len(rows) - 3:
+            at = C.iso(r["submitted"] + dt.timedelta(hours=5))
+            r.update(review="accepted", review_step="", review_log=[{"what": "accepted", "step": "Teacher", "by": "Theo Martin", "how": "account", "note": "", "at": at}])
+        else:
+            r.update(review="waiting", review_step="teach", review_log=[])
 
 
 def load():

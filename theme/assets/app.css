@@ -1636,3 +1636,4 @@ anvil-dropzone { display: contents; }
 
 /* phones: many result tabs scroll sideways instead of wrapping */
 @media (max-width: 860px) { .ui-tabs { overflow-x: auto; } .ui-tabs a { flex: none; } }
+.tp-qc { margin-top: 28px; }

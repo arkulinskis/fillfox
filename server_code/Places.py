@@ -157,7 +157,7 @@ def take(f, clean, token, wait_ok, r, spam, unpaid=None):
         if mine is not None:
             mine.update(**data)
         else:
-            app_tables.seats.add_row(form=f, block_id=b["id"], token=token, created=C.now(), is_demo=False, **data)
+            app_tables.seats.add_row(form=f, block_id=b["id"], token=token, created=C.now(), is_demo=bool(f["is_demo"]), **data)
         out.append({"q": b["id"], "s": sid, "n": n, "status": status})
     return {}, out
 
@@ -214,7 +214,7 @@ def _hold(form_id, token, clean):
             mine.update(session=sid, n=n, until=until)
         else:
             app_tables.seats.add_row(form=f, block_id=b["id"], session=sid, token=token, status="hold", n=n, created=born, until=until,
-                                     paid=False, over=False, is_demo=False)
+                                     paid=False, over=False, is_demo=bool(f["is_demo"]))
     return {}, until
 
 
