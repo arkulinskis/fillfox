@@ -198,7 +198,7 @@ def show_tab(link):
     node = anvil.js.get_dom_node(link)
 
     def later(*args):
-        nav = node.closest(".ui-tabs")
+        nav = loose(loose(node).closest(".ui-tabs"))
         if nav:
-            nav.scrollLeft = max(0, node.offsetLeft - nav.offsetLeft - 40)
+            nav.scrollLeft = max(0, loose(node).offsetLeft - nav.offsetLeft - 40)
     window.setTimeout(later, 60)

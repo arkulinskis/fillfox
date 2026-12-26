@@ -22,7 +22,10 @@
     const tick = $('.au-card input[type=checkbox]'); if (tick && !tick.checked) tick.click();
     $$('.anvil-role-btn-block button').find((b) => /Create account/.test(b.textContent)).click();
     await until(() => location.hash.indexOf('#forms') === 0 && window.UI_READY, 'signed in', 60000);
-    const ex = (await UI.api('my_forms')).examples, by = (slug) => ex.find((f) => f.slug === slug).id;
+    let ex = [];   // on a new server the very first page is still writing the examples
+    for (let n = 0; n < 40 && ex.length < 6; n++) { ex = (await UI.api('my_forms')).examples; if (ex.length < 6) await sleep(500); }
+    await sleep(1500);
+    const by = (slug) => ex.find((f) => f.slug === slug).id;
     const mine = (await UI.api('duplicate_form', by('demomeetup'))).id;
     await UI.api('set_status', mine, 'live');
     const f = await UI.api('get_form_edit', mine), q = (k) => f.blocks.find((b) => b.key === k), a = {};

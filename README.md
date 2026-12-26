@@ -60,7 +60,7 @@ answers kept on the device if the page reloads, accessible labels, errors and ke
 **Places, approvals, kiosk and documents (December 2026):**
 - **Sessions with places** (question type): date, place and number of places, closes when full, waiting list, group size.
   A person cancels on their private page (`#my/<code>`); the next one moves up when anybody opens the form, its results or
-  a private page. With a payment block the place is held for 15 minutes before the Stripe link opens.
+  a private page. With a payment block the place is held for 30 minutes before the Stripe link opens.
 - **Approval steps** (After tab): decided under Results, Approvals, or through a private link (`#review/<code>`) for
   somebody without an account. The applicant reads the answer on their private page. Fillfox emails nobody about it.
 - **Fill a PDF with each answer** (After tab): the owner's own PDF, by its fields or by placing text on it. Filled in the
